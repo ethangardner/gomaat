@@ -96,7 +96,7 @@ Verify any download against `checksums.txt` from the same release.
 
 ### From Source
 
-**Requirements:** Go 1.27.1 or later, `git` on your `PATH`.
+**Requirements:** Go 1.27.5 or later, `git` on your `PATH`.
 
 ```bash
 git clone <repo-url>

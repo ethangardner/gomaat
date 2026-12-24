@@ -1,6 +1,6 @@
 module github.com/ethangardner/gomaat
 
-go 1.27.1
+go 1.27.5
 
 require (
 	github.com/hhatto/gocloc v0.7.1
