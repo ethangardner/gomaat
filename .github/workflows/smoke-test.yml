@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # pin v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # pin v7.1.0
         with:
           go-version-file: base/go.mod
 
@@ -130,7 +130,7 @@ jobs:
       # the job summary above still has the diff.
       - name: Post sticky comment
         continue-on-error: true
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # pin v3.0.5
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # pin v4.0.2
         with:
           header: gomaat-smoke-test
           path: comment.md
