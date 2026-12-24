@@ -43,17 +43,10 @@ func parse(r io.Reader) ([]model.Commit, error) {
 		line := scanner.Text()
 
 		if strings.HasPrefix(line, "--") {
-			// commit header: --rev--date--author
-			parts := strings.SplitN(line, "--", 4)
-			// parts[0] is empty (before first --)
-			if len(parts) < 4 {
-				continue
+			// A malformed header is skipped, never read as a file change line.
+			if rev, date, author, ok := ParseHeader(line); ok {
+				currentRev, currentDate, currentAuthor = rev, date, author
 			}
-			currentRev = parts[1]
-			currentDate = parts[2]
-			// The scanner strips one \r of a CRLF ending; a log converted to
-			// CRLF twice leaves another on the author, the header's last field.
-			currentAuthor = strings.TrimRight(parts[3], "\r")
 			continue
 		}
 
@@ -89,6 +82,24 @@ func parse(r io.Reader) ([]model.Commit, error) {
 		return nil, fmt.Errorf("reading log: %w", err)
 	}
 	return commits, nil
+}
+
+// ParseHeader splits a commit header line ("--<rev>--<date>--<author>") into
+// its fields. The author is everything after the third "--", so it may itself
+// contain "--". ok is false, and the fields empty, for any other kind of line.
+//
+// Trailing carriage returns are trimmed from the author, the last field:
+// reading by line strips one \r of a CRLF ending, but a log converted to CRLF
+// twice leaves another.
+func ParseHeader(line string) (rev, date, author string, ok bool) {
+	if !strings.HasPrefix(line, "--") {
+		return "", "", "", false
+	}
+	parts := strings.SplitN(line, "--", 4)
+	if len(parts) < 4 {
+		return "", "", "", false
+	}
+	return parts[1], parts[2], strings.TrimRight(parts[3], "\r"), true
 }
 
 // parseNumstat converts a numstat field ("-" for binary, or a number) to int.
