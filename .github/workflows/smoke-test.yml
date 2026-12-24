@@ -41,10 +41,16 @@ jobs:
         with:
           go-version-file: base/go.mod
 
+      # setup-go pins GOTOOLCHAIN=local to the base's Go version; a PR that
+      # raises the go directive needs its own toolchain to build.
       - name: Build gomaat from base
+        env:
+          GOTOOLCHAIN: auto
         run: make -C base build
 
       - name: Build gomaat from PR
+        env:
+          GOTOOLCHAIN: auto
         run: make -C pr build
 
       - name: Generate shared log from base branch history

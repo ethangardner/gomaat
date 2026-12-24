@@ -152,7 +152,10 @@ func TestParseTruncatedHunk(t *testing.T) {
 func TestParseStopsWhenConsumerStops(t *testing.T) {
 	input := "\x00a\x001\x00A\x00\n\x00b\x002\x00B\x00\n"
 	n := 0
-	for range Parse(strings.NewReader(input)) {
+	for _, err := range Parse(strings.NewReader(input)) {
+		if err != nil {
+			t.Fatalf("Parse: %v", err)
+		}
 		n++
 		break
 	}
