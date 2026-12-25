@@ -7,7 +7,10 @@ GO         := $(shell which go 2>/dev/null || echo /usr/local/go/bin/go)
 # Pinned so local runs and CI (duplication.yml) report the same clones.
 JSCPD      := npx --yes jscpd@5.3.2
 
-.PHONY: all build install fmt vet test bench lint dup clean tidy check
+# Pinned here rather than as a go.mod tool so its dependencies stay out of the module.
+GREMLINS   := $(GO) run github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.2
+
+.PHONY: all build install fmt vet test bench lint dup mutate clean tidy check
 
 all: fmt vet test build
 
@@ -50,6 +53,10 @@ lint:
 ## dup: report duplicated Go code with jscpd (requires Node.js; config in .jscpd.json)
 dup:
 	$(JSCPD) $(JSCPD_FLAGS) .
+
+## mutate: run mutation tests with gremlins (pass options with GREMLINS_FLAGS)
+mutate:
+	$(GREMLINS) unleash $(GREMLINS_FLAGS) .
 
 ## tidy: tidy and verify go.mod / go.sum
 tidy:
