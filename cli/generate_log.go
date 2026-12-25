@@ -22,14 +22,19 @@ func newGenerateLogCmd() *cobra.Command {
 	var excludes []string
 	var excludeAuthors []string
 	var ignoreRevsFile string
+	var allRefs bool
 
 	cmd := &cobra.Command{
 		Use:   "generate-log",
 		Short: "Generate a formatted log file from a git repository",
 		Long: `Runs the git log command with the predefined options to generate a formatted log file.
 
+Only commits reachable from HEAD are included, so check out the branch you want
+to analyze. Pass --all to include every branch and tag.
+
 Examples:
   gomaat generate-log -o logfile.log
+  gomaat generate-log --all -o logfile.log
   gomaat generate-log --after 2023-01-01 -o logfile.log
   gomaat generate-log --after 2023-01-01 --before 2023-12-31 -o logfile.log
   gomaat generate-log --path /path/to/repo --after 2022-06-01 -o logfile.log
@@ -71,6 +76,7 @@ Examples:
 				Excludes:       excludes,
 				ExcludeAuthors: excludeAuthors,
 				IgnoreRevs:     ignoreRevs,
+				AllRefs:        allRefs,
 			}
 			if err := runGitLog(path, after, before, filters, dst); err != nil {
 				return err
@@ -89,28 +95,38 @@ Examples:
 	cmd.Flags().StringArrayVar(&excludes, "exclude", nil, "exclude paths matching this pattern (repeatable, supports globs)")
 	cmd.Flags().StringArrayVar(&excludeAuthors, "exclude-author", nil, "exclude commits by this author name (repeatable, case-sensitive; * is the only wildcard, so [bot] matches literally)")
 	cmd.Flags().StringVar(&ignoreRevsFile, "ignore-revs-file", "", "drop commits listed in this file (one full SHA per line, '#' comments; same format as git blame --ignore-revs-file)")
+	cmd.Flags().BoolVar(&allRefs, "all", false, "include commits from every branch and tag, not just those reachable from HEAD (stashes and notes are never included)")
 
 	return cmd
 }
 
 // logFilters bundles the git-log filtering knobs runGitLog accepts beyond a
-// plain path/date range.
+// plain path/date range. AllRefs reads every branch and tag instead of only
+// HEAD's history.
 type logFilters struct {
 	Excludes       []string
 	ExcludeAuthors []string
 	IgnoreRevs     map[string]struct{}
+	AllRefs        bool
 }
 
 // runGitLog runs git log against path and streams output to dst.
 func runGitLog(path, after, before string, filters logFilters, dst io.Writer) error {
 	gitArgs := []string{
-		"log", "--all", "--numstat",
+		"log", "--numstat",
 		"--date=short",
 		// %aN (not %an) resolves the repo's .mailmap, so identities are
 		// always collapsed when one exists; --use-mailmap would be a no-op.
 		"--pretty=format:--%H--%ad--%aN",
 		"--no-renames",
 		"--no-merges",
+	}
+	// Without --all, git log reads HEAD. Naming HEAD explicitly would fail as
+	// ambiguous in a repo that has a file called HEAD.
+	if filters.AllRefs {
+		// Git stores stashes and notes as commits under refs/. --exclude only
+		// applies to an --all that comes after it.
+		gitArgs = append(gitArgs, "--exclude=refs/stash", "--exclude=refs/notes/*", "--all")
 	}
 	gitArgs = append(gitArgs, dateRangeArgs(after, before)...)
 	gitArgs = append(gitArgs, buildPathspecArgs(nil, filters.Excludes)...)

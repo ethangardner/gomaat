@@ -21,3 +21,4 @@ Significant decisions about gomaat's design, scope, and process, including ideas
 | [0015](0015-ci-signals-inform-rather-than-gate.md) | Noisy CI signals inform rather than gate | Accepted |
 | [0016](0016-ci-supply-chain-hardening.md) | Pin, delay, and least-privilege the CI supply chain | Accepted |
 | [0017](0017-mailmap-always-applied.md) | `.mailmap` is always applied; no `--use-mailmap` flag | Accepted |
+| [0018](0018-generate-log-reads-head.md) | `generate-log` reads `HEAD` by default; `--all` is opt-in | Accepted |
