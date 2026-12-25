@@ -356,6 +356,9 @@ func TestReworkCmdErrors(t *testing.T) {
 		{"bad window", nil, map[string]string{"rework-window": "soon"}, "--rework-window"},
 		{"bad before", nil, map[string]string{"before": "yesterday"}, "--before"},
 		{"bad after", nil, map[string]string{"after": "yesterday"}, "--after"},
+		// dateRangeArgs would report --after first, so this fails unless
+		// reworkOptions rejects --before itself.
+		{"bad before and after", nil, map[string]string{"before": "yesterday", "after": "yesterday"}, "--before"},
 		{"bad format", func() { outputFormat = "yaml" }, nil, "--format"},
 		{"log flag set", func() { logFile = "x.log" }, nil, "--log"},
 		{"group flag set", func() { groupFile = "g.txt" }, nil, "--group"},

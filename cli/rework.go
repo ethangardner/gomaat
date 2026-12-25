@@ -45,11 +45,11 @@ Examples:
 			if err := rejectLogOnlyFlags(); err != nil {
 				return err
 			}
-			dateArgs, err := dateRangeArgs(after, before)
+			opts, err := reworkOptions(window, before)
 			if err != nil {
 				return err
 			}
-			opts, err := reworkOptions(window, before)
+			dateArgs, err := dateRangeArgs(after, before)
 			if err != nil {
 				return err
 			}

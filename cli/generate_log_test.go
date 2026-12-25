@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"github.com/ethangardner/gomaat/internal/parser"
 	"github.com/ethangardner/gomaat/internal/testhelpers"
@@ -214,7 +215,8 @@ func TestGenerateLogRefSelection(t *testing.T) {
 
 // The window covers midnight UTC on --after up to, but not including, midnight
 // UTC on --before, whatever the local time zone. git's own --before includes
-// the boundary second and reads a date before 1970 as now, so both need a case.
+// the boundary second and swaps in the current year for a date before 1970, so
+// both need a case.
 func TestDateFilters(t *testing.T) {
 	dir := t.TempDir()
 	initGitRepo(t, dir)
@@ -246,11 +248,22 @@ func TestDateFilters(t *testing.T) {
 		{"generate-log", generateLogFiles},
 		{"rework", reworkFiles},
 	}
-	for _, tz := range []string{"EST5", "JST-9"} {
+	// TZ sets git's zone, but Go can't parse these POSIX strings, and reads TZ
+	// only once, so time.Local has to be set separately.
+	for _, zone := range []struct {
+		tz    string
+		local *time.Location
+	}{
+		{"EST5", time.FixedZone("EST", -5*60*60)},
+		{"JST-9", time.FixedZone("JST", 9*60*60)},
+	} {
 		for _, c := range commands {
 			for _, tt := range tests {
-				t.Run(tz+"/"+c.name+"/"+tt.name, func(t *testing.T) {
-					t.Setenv("TZ", tz)
+				t.Run(zone.tz+"/"+c.name+"/"+tt.name, func(t *testing.T) {
+					t.Setenv("TZ", zone.tz)
+					origLocal := time.Local
+					t.Cleanup(func() { time.Local = origLocal })
+					time.Local = zone.local
 					if got := c.files(t, dir, tt.flags); !slices.Equal(got, tt.want) {
 						t.Errorf("files = %v, want %v", got, tt.want)
 					}

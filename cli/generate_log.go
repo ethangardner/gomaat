@@ -155,8 +155,8 @@ func runGitLog(path string, dateArgs []string, filters logFilters, dst io.Writer
 // before. It errors if either isn't a YYYY-MM-DD date.
 //
 // The limits are Unix timestamps because git fills in the current time of day
-// for a bare date, and reads a date it can't represent, such as one before
-// 1970, as now.
+// for a bare date, and silently swaps in the current year for a date it can't
+// represent, such as one before 1970.
 func dateRangeArgs(after, before string) ([]string, error) {
 	var args []string
 	for _, limit := range []struct {
