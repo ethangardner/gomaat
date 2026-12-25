@@ -15,7 +15,7 @@ type AgeResult struct {
 	AgeMonths int
 }
 
-// Age calculates months since last modification for each entity.
+// Age calculates whole months elapsed since last modification for each entity.
 func Age(commits []model.Commit, opts model.Options) []AgeResult {
 	lastDate := map[string]string{}
 	for _, c := range commits {
@@ -53,12 +53,16 @@ func FormatAge(results []AgeResult, _ model.Options) [][]string {
 	})
 }
 
+// monthsBetween returns the number of whole months elapsed from from to to, or
+// 0 if from is later. Like code-maat (via Joda-Time), it treats the last day of
+// a shorter month as completing it: Jan 31 to Feb 28 is 1 month in a non-leap
+// year.
 func monthsBetween(from, to time.Time) int {
-	years := to.Year() - from.Year()
-	months := int(to.Month()) - int(from.Month())
-	total := years*12 + months
-	if total < 0 {
-		return 0
+	months := (to.Year()-from.Year())*12 + int(to.Month()) - int(from.Month())
+	// Day 0 of the next month is the last day of this one.
+	lastDay := time.Date(to.Year(), to.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day()
+	if to.Day() < min(from.Day(), lastDay) {
+		months--
 	}
-	return total
+	return max(months, 0)
 }

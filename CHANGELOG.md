@@ -24,6 +24,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 ### Fixed
 
 - Analyses and `cloc` exit with an error when closing the `--outfile` file fails. Before, they printed a message but exited 0, so a script could go on to use an incomplete file.
+- `age` counts whole months elapsed, matching code-maat, instead of calendar-month boundaries crossed. Before, a file changed on January 31 already had age 1 on February 1. Ages can be one month lower than in earlier versions, which may also change the row order and which rows `-r` keeps.
 
 ## [v1.2.0] - 2026-10-11
 

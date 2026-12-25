@@ -736,10 +736,12 @@ gomaat age -l logfile.log [--age-time-now YYYY-MM-DD]
 
 **Output:**
 
-| Column       | Description                    |
-|--------------|--------------------------------|
-| `entity`     | File path                      |
-| `age-months` | Months since last modification |
+| Column       | Description                          |
+|--------------|--------------------------------------|
+| `entity`     | File path                            |
+| `age-months` | Whole months since last modification |
+
+A month counts once it has fully elapsed, as in code-maat: a file changed on January 31 has age `0` on February 1. When the reference month is too short to have the same day, its last day completes the month, so the same file has age `1` on February 28 (February 29 in a leap year).
 
 Sorted by `age-months` ascending (youngest first).
 
