@@ -37,14 +37,20 @@ func createAndFill(path string, flag int, perm os.FileMode, write func(io.Writer
 // writable.
 //
 // An existing file keeps its permissions, and is refused if it isn't writable.
-// If path is a symlink, the file it points to is replaced. Devices and pipes
-// (/dev/stdout, a shell's process substitution) are written directly, since
-// renaming over them would replace the device itself.
+// If path is a symlink, the file it points to is replaced. If that file doesn't
+// exist, the link itself is replaced; if the link can't be followed for another
+// reason, that's an error.
+//
+// Devices and pipes (/dev/stdout, a shell's process substitution) are written
+// directly, since renaming over them would replace the device itself.
 func ReplaceFile(path string, write func(io.Writer) error) error {
 	perm := defaultPerm
-	// A Stat error usually means path doesn't exist yet. Any other cause also
-	// stops the temporary file from being created, which reports it.
 	info, err := os.Stat(path)
+	// A symlink that can't be followed (a loop, no access to the target's
+	// directory) also fails here, and the rename would replace the link.
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("checking output file: %w", err)
+	}
 	exists := err == nil
 	if exists {
 		if !info.Mode().IsRegular() {

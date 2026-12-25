@@ -111,6 +111,16 @@ func TestReplaceFileFailure(t *testing.T) {
 		}
 		assertEntryCount(t, dir, 0)
 	})
+
+	t.Run("rename error", func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "out")
+		// A file can't be renamed over a directory.
+		if err := ReplaceFile(path, func(io.Writer) error { return os.Mkdir(path, 0o755) }); err == nil {
+			t.Error("ReplaceFile returned nil, want the rename error")
+		}
+		assertEntryCount(t, dir, 1)
+	})
 }
 
 func TestReplaceFileKeepsPermissions(t *testing.T) {
@@ -118,13 +128,27 @@ func TestReplaceFileKeepsPermissions(t *testing.T) {
 	for _, perm := range []os.FileMode{0o600, 0o666} {
 		t.Run(perm.String(), func(t *testing.T) {
 			path := existingFile(t, perm)
-			if err := ReplaceFile(path, writeNew); err != nil {
+			var during os.FileMode
+			err := ReplaceFile(path, func(w io.Writer) error {
+				info, err := w.(*os.File).Stat()
+				if err != nil {
+					return err
+				}
+				during = info.Mode().Perm()
+				return writeNew(w)
+			})
+			if err != nil {
 				t.Fatal(err)
 			}
 			assertOnlyFile(t, path, "new")
 			// Windows only tracks a read-only bit.
-			if runtime.GOOS != "windows" {
-				assertPerm(t, path, perm)
+			if runtime.GOOS == "windows" {
+				return
+			}
+			assertPerm(t, path, perm)
+			// Otherwise others could read a private log while it is written.
+			if during&^perm != 0 {
+				t.Errorf("permissions while writing = %v, want no wider than %v", during, perm)
 			}
 		})
 	}
@@ -177,19 +201,44 @@ func TestReplaceFileRefusesReadOnlyFile(t *testing.T) {
 	}
 }
 
-func TestReplaceFileFollowsSymlink(t *testing.T) {
-	target := existingFile(t, 0o644)
-	link := filepath.Join(t.TempDir(), "link")
+// symlink links link to target, skipping the test where the platform or user
+// can't create symlinks.
+func symlink(t *testing.T, target, link string) {
+	t.Helper()
 	if err := os.Symlink(target, link); err != nil {
 		t.Skipf("symlinks not available: %v", err)
 	}
+}
+
+func assertStillLink(t *testing.T, link string) {
+	t.Helper()
+	if _, err := os.Readlink(link); err != nil {
+		t.Errorf("link was replaced: %v", err)
+	}
+}
+
+func TestReplaceFileFollowsSymlink(t *testing.T) {
+	target := existingFile(t, 0o644)
+	link := filepath.Join(t.TempDir(), "link")
+	symlink(t, target, link)
 	if err := ReplaceFile(link, writeNew); err != nil {
 		t.Fatal(err)
 	}
 	assertOnlyFile(t, target, "new")
-	if _, err := os.Readlink(link); err != nil {
-		t.Errorf("link was replaced: %v", err)
+	assertStillLink(t, link)
+}
+
+// A link that can't be followed is not the same as a missing file: replacing it
+// would hide the problem.
+func TestReplaceFileRefusesSymlinkLoop(t *testing.T) {
+	dir := t.TempDir()
+	link := filepath.Join(dir, "link")
+	symlink(t, link, link)
+	if err := ReplaceFile(link, writeNew); err == nil {
+		t.Error("ReplaceFile returned nil, want an error")
 	}
+	assertStillLink(t, link)
+	assertEntryCount(t, dir, 1)
 }
 
 // A device can't be replaced by renaming a file over it.
