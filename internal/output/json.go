@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 )
 
 // WriteJSON writes rows as a JSON array of objects to w. The first row is
@@ -39,15 +38,5 @@ func WriteJSON(w io.Writer, rows [][]string, limit int) error {
 
 // WriteJSONFile writes rows as a JSON array of objects to the named file.
 func WriteJSONFile(path string, rows [][]string, limit int) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return fmt.Errorf("creating output file: %w", err)
-	}
-	defer func(f *os.File) {
-		err := f.Close()
-		if err != nil {
-			_, _ = fmt.Fprintf(os.Stderr, "error closing output file %s: %v\n", path, err)
-		}
-	}(f)
-	return WriteJSON(f, rows, limit)
+	return writeFile(path, rows, limit, WriteJSON)
 }
