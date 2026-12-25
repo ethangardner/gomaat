@@ -14,6 +14,7 @@ import (
 	"testing/iotest"
 
 	"github.com/ethangardner/gomaat/internal/parser"
+	"github.com/ethangardner/gomaat/internal/testhelpers"
 )
 
 func TestMatchesExcludePattern(t *testing.T) {
@@ -92,7 +93,7 @@ func TestRunGitLogExcludesDirectory(t *testing.T) {
 	commitAll(t, dir, "initial", "")
 
 	var out bytes.Buffer
-	if err := runGitLog(dir, "", "", logFilters{Excludes: []string{"data/"}}, &out); err != nil {
+	if err := runGitLog(dir, nil, logFilters{Excludes: []string{"data/"}}, &out); err != nil {
 		t.Fatalf("runGitLog: %v", err)
 	}
 
@@ -125,7 +126,7 @@ func TestRunGitLogExcludesMergeCommits(t *testing.T) {
 	mergeHeader := "--" + strings.TrimSpace(gitRun(t, dir, nil, "rev-parse", "HEAD")) + "--"
 
 	var out bytes.Buffer
-	if err := runGitLog(dir, "", "", logFilters{}, &out); err != nil {
+	if err := runGitLog(dir, nil, logFilters{}, &out); err != nil {
 		t.Fatalf("runGitLog: %v", err)
 	}
 
@@ -138,6 +139,30 @@ func TestRunGitLogExcludesMergeCommits(t *testing.T) {
 			t.Errorf("expected %q from a regular commit in output, got:\n%s", want, result)
 		}
 	}
+}
+
+// generateLogFiles runs generate-log against the repo at dir with extra flags
+// and returns the sorted path of every file change in the log it wrote.
+func generateLogFiles(t *testing.T, dir string, flags map[string]string) []string {
+	t.Helper()
+	resetFlags(t)
+	outFile = filepath.Join(t.TempDir(), "out.log")
+	all := map[string]string{"path": dir}
+	maps.Copy(all, flags)
+	if err := runCmd(t, newGenerateLogCmd(), all); err != nil {
+		t.Fatalf("generate-log: %v", err)
+	}
+
+	commits, err := parser.ParseFile(outFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	for _, c := range commits {
+		files = append(files, c.Entity)
+	}
+	slices.Sort(files)
+	return files
 }
 
 // Each ref in refs is the only one that reaches its commit, so --all has to
@@ -179,23 +204,7 @@ func TestGenerateLogRefSelection(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			resetFlags(t)
-			outFile = filepath.Join(t.TempDir(), "out.log")
-			flags := map[string]string{"path": dir}
-			maps.Copy(flags, tt.flags)
-			if err := runCmd(t, newGenerateLogCmd(), flags); err != nil {
-				t.Fatalf("generate-log: %v", err)
-			}
-
-			commits, err := parser.ParseFile(outFile)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var got []string
-			for _, c := range commits {
-				got = append(got, c.Entity)
-			}
-			slices.Sort(got)
+			got := generateLogFiles(t, dir, tt.flags)
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("files in log = %v, want %v", got, tt.want)
 			}
@@ -203,38 +212,70 @@ func TestGenerateLogRefSelection(t *testing.T) {
 	}
 }
 
-// The 2022-01-01 cutoff falls between the two commits, so --before and
-// --after each keep exactly one of them.
-func TestRunGitLogDateFilters(t *testing.T) {
+// The window covers midnight UTC on --after up to, but not including, midnight
+// UTC on --before, whatever the local time zone. git's own --before includes
+// the boundary second and reads a date before 1970 as now, so both need a case.
+func TestDateFilters(t *testing.T) {
 	dir := t.TempDir()
 	initGitRepo(t, dir)
-
-	writeRepoFile(t, dir, "old.go", "content\n")
-	commitAll(t, dir, "add old.go", "2020-01-01T00:00:00")
-	writeRepoFile(t, dir, "new.go", "content\n")
-	commitAll(t, dir, "add new.go", "2025-01-01T00:00:00")
+	for _, c := range []struct{ file, date string }{
+		{"a.go", "2022-01-01T23:59:59Z"},
+		{"b.go", "2022-01-02T00:00:00Z"},
+		{"c.go", "2022-01-02T23:59:59Z"},
+		{"d.go", "2022-01-03T00:00:00Z"},
+	} {
+		writeRepoFile(t, dir, c.file, "content\n")
+		commitAll(t, dir, "add "+c.file, c.date)
+	}
 
 	tests := []struct {
-		name, after, before, keep, drop string
+		name  string
+		flags map[string]string
+		want  []string
 	}{
-		{name: "before", before: "2022-01-01", keep: "old.go", drop: "new.go"},
-		{name: "after", after: "2022-01-01", keep: "new.go", drop: "old.go"},
+		{"after includes its own day", map[string]string{"after": "2022-01-02"}, []string{"b.go", "c.go", "d.go"}},
+		{"before excludes its own day", map[string]string{"before": "2022-01-03"}, []string{"a.go", "b.go", "c.go"}},
+		{"adjacent windows don't overlap", map[string]string{"after": "2022-01-02", "before": "2022-01-03"}, []string{"b.go", "c.go"}},
+		{"after a pre-1970 date", map[string]string{"after": "1900-01-01"}, []string{"a.go", "b.go", "c.go", "d.go"}},
+		{"before a pre-1970 date", map[string]string{"before": "1900-01-01"}, nil},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var out bytes.Buffer
-			if err := runGitLog(dir, tt.after, tt.before, logFilters{}, &out); err != nil {
-				t.Fatalf("runGitLog: %v", err)
+	commands := []struct {
+		name  string
+		files func(t *testing.T, dir string, flags map[string]string) []string
+	}{
+		{"generate-log", generateLogFiles},
+		{"rework", reworkFiles},
+	}
+	for _, tz := range []string{"EST5", "JST-9"} {
+		for _, c := range commands {
+			for _, tt := range tests {
+				t.Run(tz+"/"+c.name+"/"+tt.name, func(t *testing.T) {
+					t.Setenv("TZ", tz)
+					if got := c.files(t, dir, tt.flags); !slices.Equal(got, tt.want) {
+						t.Errorf("files = %v, want %v", got, tt.want)
+					}
+				})
 			}
+		}
+	}
+}
 
-			result := out.String()
-			if !strings.Contains(result, tt.keep) {
-				t.Errorf("expected %s in output, got:\n%s", tt.keep, result)
-			}
-			if strings.Contains(result, tt.drop) {
-				t.Errorf("expected %s to be excluded, got:\n%s", tt.drop, result)
-			}
-		})
+// A bad date has to fail before --outfile is created, so a typo doesn't empty
+// an existing log.
+func TestGenerateLogRejectsBadDates(t *testing.T) {
+	for _, flag := range []string{"after", "before"} {
+		for _, value := range []string{"notadate", "2023-13-45", "2023-02-30"} {
+			t.Run(flag+"="+value, func(t *testing.T) {
+				resetFlags(t)
+				outFile = testhelpers.WriteTempFile(t, "existing.log", "keep me")
+
+				err := runCmd(t, newGenerateLogCmd(), map[string]string{"path": t.TempDir(), flag: value})
+				assertErrContains(t, err, "--"+flag+": expected YYYY-MM-DD")
+				if got := readOutputFile(t, outFile); got != "keep me" {
+					t.Errorf("existing output file changed to %q", got)
+				}
+			})
+		}
 	}
 }
 
@@ -533,7 +574,7 @@ func TestRunGitLogAppliesMailmap(t *testing.T) {
 	commitFiles(t, dir, "main.go")
 
 	var out bytes.Buffer
-	if err := runGitLog(dir, "", "", logFilters{}, &out); err != nil {
+	if err := runGitLog(dir, nil, logFilters{}, &out); err != nil {
 		t.Fatalf("runGitLog: %v", err)
 	}
 
@@ -556,7 +597,7 @@ func TestRunGitLogIgnoresUserDiffRelativeConfig(t *testing.T) {
 	commitAll(t, dir, "add", "")
 
 	var out bytes.Buffer
-	if err := runGitLog(filepath.Join(dir, "sub"), "", "", logFilters{}, &out); err != nil {
+	if err := runGitLog(filepath.Join(dir, "sub"), nil, logFilters{}, &out); err != nil {
 		t.Fatalf("runGitLog: %v", err)
 	}
 
@@ -578,7 +619,7 @@ func TestRunGitLogWritesNonASCIIPathsUnquoted(t *testing.T) {
 	commitAll(t, dir, "add", "")
 
 	var out bytes.Buffer
-	if err := runGitLog(dir, "", "", logFilters{}, &out); err != nil {
+	if err := runGitLog(dir, nil, logFilters{}, &out); err != nil {
 		t.Fatalf("runGitLog: %v", err)
 	}
 	if !strings.Contains(out.String(), "\té.md\n") {
@@ -586,7 +627,7 @@ func TestRunGitLogWritesNonASCIIPathsUnquoted(t *testing.T) {
 	}
 
 	out.Reset()
-	if err := runGitLog(dir, "", "", logFilters{Excludes: []string{"*.md"}}, &out); err != nil {
+	if err := runGitLog(dir, nil, logFilters{Excludes: []string{"*.md"}}, &out); err != nil {
 		t.Fatalf("runGitLog: %v", err)
 	}
 	if strings.Contains(out.String(), ".md") {
@@ -608,7 +649,7 @@ func TestRunGitLogExcludeFromSubdirectoryPath(t *testing.T) {
 
 	var out bytes.Buffer
 	filters := logFilters{Excludes: []string{"vendor/"}}
-	if err := runGitLog(filepath.Join(dir, "sub"), "", "", filters, &out); err != nil {
+	if err := runGitLog(filepath.Join(dir, "sub"), nil, filters, &out); err != nil {
 		t.Fatalf("runGitLog: %v", err)
 	}
 
@@ -702,7 +743,7 @@ func TestGenerateLogRunEPropagatesRunGitLogError(t *testing.T) {
 func TestRunGitLogStartFailsWithoutGitBinary(t *testing.T) {
 	t.Setenv("PATH", "")
 
-	err := runGitLog(".", "", "", logFilters{}, io.Discard)
+	err := runGitLog(".", nil, logFilters{}, io.Discard)
 	assertErrContains(t, err, "starting git log")
 }
 
@@ -710,7 +751,7 @@ func TestRunGitLogWriteError(t *testing.T) {
 	dir := t.TempDir()
 	initGenLogRepo(t, dir)
 
-	err := runGitLog(dir, "", "", logFilters{}, errWriter{})
+	err := runGitLog(dir, nil, logFilters{}, errWriter{})
 	assertErrContains(t, err, "processing git log output")
 }
 

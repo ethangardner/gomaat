@@ -45,11 +45,15 @@ Examples:
 			if err := rejectLogOnlyFlags(); err != nil {
 				return err
 			}
-			opts, err := reworkOptions(window, after, before)
+			dateArgs, err := dateRangeArgs(after, before)
 			if err != nil {
 				return err
 			}
-			results, err := runRework(path, after, before, pathspecs, excludes, opts)
+			opts, err := reworkOptions(window, before)
+			if err != nil {
+				return err
+			}
+			results, err := runRework(path, dateArgs, pathspecs, excludes, opts)
 			if err != nil {
 				return err
 			}
@@ -59,21 +63,18 @@ Examples:
 
 	cmd.Flags().StringVar(&path, "path", ".", "path to the git repository")
 	cmd.Flags().StringVarP(&window, "rework-window", "w", "14d", "how soon after landing a removal counts as rework (e.g. 14d, 2w, 36h)")
-	cmd.Flags().StringVar(&after, "after", "", "only walk commits after this date (YYYY-MM-DD); earlier lines are untracked")
-	cmd.Flags().StringVar(&before, "before", "", "only walk commits before this date (YYYY-MM-DD); also the date lines are judged at (default: now)")
+	cmd.Flags().StringVar(&after, "after", "", "only walk commits on or after this date (YYYY-MM-DD, UTC); earlier lines are untracked")
+	cmd.Flags().StringVar(&before, "before", "", "only walk commits before this date, not including the day itself (YYYY-MM-DD, UTC); also the date lines are judged at (default: now)")
 	cmd.Flags().StringArrayVar(&excludes, "exclude", nil, "exclude paths matching this pattern (repeatable, supports globs)")
 
 	return cmd
 }
 
-// reworkOptions validates rework's --rework-window, --after and --before
-// flags into the options analysis.Rework reads.
-func reworkOptions(window, after, before string) (model.Options, error) {
+// reworkOptions validates rework's --rework-window and --before flags into
+// the options analysis.Rework reads.
+func reworkOptions(window, before string) (model.Options, error) {
 	w, err := parseWindow(window)
 	if err != nil {
-		return model.Options{}, err
-	}
-	if _, err := parseDateFlag("--after", after, time.Time{}); err != nil {
 		return model.Options{}, err
 	}
 	// Deletions after --before are invisible, so judge lines as of then.
@@ -84,9 +85,9 @@ func reworkOptions(window, after, before string) (model.Options, error) {
 	return model.Options{ReworkWindow: w, ReworkTimeNow: now}, nil
 }
 
-// runRework streams the first-parent patch history of the repository at path
-// through analysis.Rework.
-func runRework(path, after, before string, pathspecs, excludes []string, opts model.Options) ([]analysis.ReworkResult, error) {
+// runRework streams the first-parent patch history of the repository at path,
+// limited by dateArgs (see dateRangeArgs), through analysis.Rework.
+func runRework(path string, dateArgs, pathspecs, excludes []string, opts model.Options) ([]analysis.ReworkResult, error) {
 	// The explicit prefixes override diff.noprefix/diff.mnemonicPrefix,
 	// since gitdiff strips a/ and b/ to recover paths, and
 	// --inter-hunk-context=0 overrides diff.interHunkContext, which would
@@ -98,7 +99,7 @@ func runRework(path, after, before string, pathspecs, excludes []string, opts mo
 			"--src-prefix=a/", "--dst-prefix=b/",
 			"--format=" + gitdiff.Format,
 		},
-		dateRangeArgs(after, before),
+		dateArgs,
 		buildPathspecArgs(pathspecs, excludes),
 	)
 

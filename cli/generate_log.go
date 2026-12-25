@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ethangardner/gomaat/internal/loadfile"
 	"github.com/ethangardner/gomaat/internal/parser"
@@ -32,11 +33,14 @@ func newGenerateLogCmd() *cobra.Command {
 Only commits reachable from HEAD are included, so check out the branch you want
 to analyze. Pass --all to include every branch and tag.
 
+--after includes its own day and --before doesn't, so back-to-back ranges that
+share a date never count a commit twice. Days start at midnight UTC.
+
 Examples:
   gomaat generate-log -o logfile.log
   gomaat generate-log --all -o logfile.log
   gomaat generate-log --after 2023-01-01 -o logfile.log
-  gomaat generate-log --after 2023-01-01 --before 2023-12-31 -o logfile.log
+  gomaat generate-log --after 2023-01-01 --before 2024-01-01 -o logfile.log
   gomaat generate-log --path /path/to/repo --after 2022-06-01 -o logfile.log
   gomaat generate-log --exclude vendor/ --exclude '*.pb.go' -o logfile.log
   gomaat generate-log --exclude-author "dependabot[bot]" --exclude-author "renovate*" -o logfile.log
@@ -47,6 +51,11 @@ Examples:
 			}
 			if outputFormat == "json" {
 				return fmt.Errorf("--format (-f): generate-log writes raw git log text, not tabular data, so JSON output is not supported")
+			}
+
+			dateArgs, err := dateRangeArgs(after, before)
+			if err != nil {
+				return err
 			}
 
 			var ignoreRevs map[string]struct{}
@@ -78,7 +87,7 @@ Examples:
 				IgnoreRevs:     ignoreRevs,
 				AllRefs:        allRefs,
 			}
-			if err := runGitLog(path, after, before, filters, dst); err != nil {
+			if err := runGitLog(path, dateArgs, filters, dst); err != nil {
 				return err
 			}
 
@@ -89,8 +98,8 @@ Examples:
 		},
 	}
 
-	cmd.Flags().StringVar(&after, "after", "", "only include commits after this date (YYYY-MM-DD)")
-	cmd.Flags().StringVar(&before, "before", "", "only include commits before this date (YYYY-MM-DD)")
+	cmd.Flags().StringVar(&after, "after", "", "only include commits on or after this date (YYYY-MM-DD, UTC)")
+	cmd.Flags().StringVar(&before, "before", "", "only include commits before this date, not including the day itself (YYYY-MM-DD, UTC)")
 	cmd.Flags().StringVar(&path, "path", ".", "path to the git repository")
 	cmd.Flags().StringArrayVar(&excludes, "exclude", nil, "exclude paths matching this pattern (repeatable, supports globs)")
 	cmd.Flags().StringArrayVar(&excludeAuthors, "exclude-author", nil, "exclude commits by this author name (repeatable, case-sensitive; * is the only wildcard, so [bot] matches literally)")
@@ -110,8 +119,9 @@ type logFilters struct {
 	AllRefs        bool
 }
 
-// runGitLog runs git log against path and streams output to dst.
-func runGitLog(path, after, before string, filters logFilters, dst io.Writer) error {
+// runGitLog runs git log against path, limited by dateArgs (see
+// dateRangeArgs), and streams output to dst.
+func runGitLog(path string, dateArgs []string, filters logFilters, dst io.Writer) error {
 	gitArgs := []string{
 		"log", "--numstat",
 		"--date=short",
@@ -128,7 +138,7 @@ func runGitLog(path, after, before string, filters logFilters, dst io.Writer) er
 		// applies to an --all that comes after it.
 		gitArgs = append(gitArgs, "--exclude=refs/stash", "--exclude=refs/notes/*", "--all")
 	}
-	gitArgs = append(gitArgs, dateRangeArgs(after, before)...)
+	gitArgs = append(gitArgs, dateArgs...)
 	gitArgs = append(gitArgs, buildPathspecArgs(nil, filters.Excludes)...)
 
 	return streamGit(path, gitArgs, func(stdout io.Reader) error {
@@ -140,16 +150,34 @@ func runGitLog(path, after, before string, filters logFilters, dst io.Writer) er
 	})
 }
 
-// dateRangeArgs turns optional --after/--before values into git log flags.
-func dateRangeArgs(after, before string) []string {
+// dateRangeArgs turns optional --after/--before values into git log flags
+// covering midnight UTC on after up to, but not including, midnight UTC on
+// before. It errors if either isn't a YYYY-MM-DD date.
+//
+// The limits are Unix timestamps because git fills in the current time of day
+// for a bare date, and reads a date it can't represent, such as one before
+// 1970, as now.
+func dateRangeArgs(after, before string) ([]string, error) {
 	var args []string
-	if after != "" {
-		args = append(args, "--after="+after)
+	for _, limit := range []struct {
+		name, value, gitFlag string
+		offset               int64
+	}{
+		{"--after", after, "--max-age", 0},
+		// --min-age keeps commits made exactly at the limit.
+		{"--before", before, "--min-age", -1},
+	} {
+		if limit.value == "" {
+			continue
+		}
+		t, err := parseDateFlag(limit.name, limit.value, time.Time{})
+		if err != nil {
+			return nil, err
+		}
+		// git misreads a negative age.
+		args = append(args, fmt.Sprintf("%s=%d", limit.gitFlag, max(0, t.Unix()+limit.offset)))
 	}
-	if before != "" {
-		args = append(args, "--before="+before)
-	}
-	return args
+	return args, nil
 }
 
 // loadIgnoreRevs reads the commit hashes listed in the file at path. See

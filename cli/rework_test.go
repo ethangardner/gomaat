@@ -7,6 +7,8 @@ import (
 	"maps"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,6 +146,26 @@ func runReworkCmd(t *testing.T, dir string, flags map[string]string, args ...str
 		return "", err
 	}
 	return readOutputFile(t, outFile), nil
+}
+
+// reworkFiles runs rework against dir with extra flags and returns the sorted
+// path of every file it reports. The sub-second window rounds down to zero, so
+// a line landing exactly at --before is reported if the walk reaches it.
+func reworkFiles(t *testing.T, dir string, flags map[string]string) []string {
+	t.Helper()
+	all := map[string]string{"rework-window": "1ns"}
+	maps.Copy(all, flags)
+	out, err := runReworkCmd(t, dir, all)
+	if err != nil {
+		t.Fatalf("rework: %v", err)
+	}
+	var files []string
+	for _, row := range strings.Split(strings.TrimSpace(out), "\n")[1:] {
+		file, _, _ := strings.Cut(row, ",")
+		files = append(files, file)
+	}
+	slices.Sort(files)
+	return files
 }
 
 func TestReworkCmd(t *testing.T) {
