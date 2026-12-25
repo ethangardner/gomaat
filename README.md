@@ -167,6 +167,9 @@ gomaat generate-log --path /path/to/project --after 2022-06-01 --outfile logfile
 # Exclude generated files and vendored dependencies
 gomaat generate-log --exclude vendor/ --exclude '*.pb.go' --outfile logfile.log
 
+# Include every branch and tag, not just the checked-out history
+gomaat generate-log --all --outfile logfile.log
+
 # Drop bot accounts so they don't skew churn/coupling/ownership metrics
 gomaat generate-log --exclude-author "dependabot[bot]" --exclude-author "renovate*" --outfile logfile.log
 
@@ -176,8 +179,12 @@ gomaat generate-log --ignore-revs-file .git-blame-ignore-revs --outfile logfile.
 
 The log is generated using:
 ```
-git log --all --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --no-merges [--after=DATE] [--before=DATE] [-- :(top) :(top,exclude,literal)DIR/ ...]
+git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --no-merges [--after=DATE] [--before=DATE] [-- :(top) :(top,exclude,literal)DIR/ ...]
 ```
+
+> **Note:** the log contains only commits reachable from `HEAD`, so check out the branch you want to analyze (usually `main`). Two clones at the same commit give the same history, whatever other branches they have. A repository with no commits is an error.
+
+> **Note:** `--all` adds every local branch, remote-tracking branch, and tag. That counts unmerged and abandoned work as history, counts a rebased or cherry-picked commit once per copy, and makes results depend on which refs your clone has. Stashes and git notes are never included, with or without `--all`.
 
 > **Note:** `--no-renames` means renamed files are tracked as a delete + add rather than a rename. This avoids inflated coupling between old and new paths.
 

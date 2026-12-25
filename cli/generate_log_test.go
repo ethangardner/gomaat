@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
+
+	"github.com/ethangardner/gomaat/internal/parser"
 )
 
 func TestMatchesExcludePattern(t *testing.T) {
@@ -133,6 +137,59 @@ func TestRunGitLogExcludesMergeCommits(t *testing.T) {
 		if !strings.Contains(result, want) {
 			t.Errorf("expected %q from a regular commit in output, got:\n%s", want, result)
 		}
+	}
+}
+
+// The stash holds both a staged change and an untracked file because git
+// records them as separate commits.
+func TestGenerateLogRefSelection(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+	commitFiles(t, dir, "main.go")
+
+	gitRun(t, dir, nil, "checkout", "-b", "other")
+	commitFiles(t, dir, "other.go")
+	gitRun(t, dir, nil, "checkout", "main")
+
+	gitRun(t, dir, nil, "notes", "add", "-m", "note")
+	gitRun(t, dir, nil, "notes", "--ref=ci/build", "add", "-m", "nested note")
+
+	writeRepoFile(t, dir, "main.go", "staged change\n")
+	gitRun(t, dir, nil, "add", "main.go")
+	writeRepoFile(t, dir, "untracked.go", "content\n")
+	gitRun(t, dir, nil, "stash", "-u")
+
+	tests := []struct {
+		name  string
+		flags map[string]string
+		want  []string
+	}{
+		{"default reads HEAD", nil, []string{"main.go"}},
+		{"--all adds other branches", map[string]string{"all": "true"}, []string{"main.go", "other.go"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resetFlags(t)
+			outFile = filepath.Join(t.TempDir(), "out.log")
+			flags := map[string]string{"path": dir}
+			maps.Copy(flags, tt.flags)
+			if err := runCmd(t, newGenerateLogCmd(), flags); err != nil {
+				t.Fatalf("generate-log: %v", err)
+			}
+
+			commits, err := parser.ParseFile(outFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, c := range commits {
+				got = append(got, c.Entity)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("files in log = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 

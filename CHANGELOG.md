@@ -9,6 +9,14 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `generate-log` reads only the commits reachable from `HEAD` instead of every ref, so results from every log-based analysis may change. Before, unmerged branches, rebased or cherry-picked copies, stashes, and git notes all counted as history, and two clones at the same commit could give different numbers. Check out the branch you want to analyze, or pass `--all` to include other branches and tags. In a repository with no commits, `generate-log` now fails instead of writing an empty log. ([#149](https://github.com/ethangardner/gomaat/issues/149))
+
+### Added
+
+- `--all` flag on `generate-log` to include commits from every branch and tag. Stashes and git notes are left out even with the flag. ([#149](https://github.com/ethangardner/gomaat/issues/149))
+
 ### Security
 
 - Build with Go 1.27.5, which fixes excessive memory use in `encoding/json` ([GO-2026-7038](https://pkg.go.dev/vuln/GO-2026-7038)), reachable through `--format json`. Building from source now requires Go 1.27.5 or later.
