@@ -3,7 +3,6 @@ package output
 import (
 	"bytes"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -55,15 +54,9 @@ func TestWriteRowLimit(t *testing.T) {
 }
 
 func TestWriteFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "out.csv")
-
-	rows := [][]string{{"entity"}, {"foo.go"}}
-	if err := WriteFile(path, rows, 0); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	data, _ := os.ReadFile(path)
-	if !strings.Contains(string(data), "foo.go") {
-		t.Errorf("expected foo.go in output file, got: %q", string(data))
+	got := string(writeLimitedFile(t, WriteFile))
+	if want := "entity\nfoo.go\n"; got != want {
+		t.Errorf("output file = %q, want %q", got, want)
 	}
 }
 

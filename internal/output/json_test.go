@@ -3,7 +3,6 @@ package output
 import (
 	"bytes"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"testing"
 )
@@ -66,18 +65,7 @@ func TestWriteJSONRowLimit(t *testing.T) {
 }
 
 func TestWriteJSONFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "out.json")
-
-	rows := [][]string{{"entity"}, {"foo.go"}}
-	if err := WriteJSONFile(path, rows, 0); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("reading output file: %v", err)
-	}
-
-	got := decodeRecords(t, data)
+	got := decodeRecords(t, writeLimitedFile(t, WriteJSONFile))
 	if len(got) != 1 || got[0]["entity"] != "foo.go" {
 		t.Errorf("expected [{entity: foo.go}], got %v", got)
 	}

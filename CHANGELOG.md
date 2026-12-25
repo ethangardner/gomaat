@@ -13,6 +13,10 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 
 - Build with Go 1.27.5, which fixes excessive memory use in `encoding/json` ([GO-2026-7038](https://pkg.go.dev/vuln/GO-2026-7038)), reachable through `--format json`. Building from source now requires Go 1.27.5 or later.
 
+### Fixed
+
+- Analyses and `cloc` exit with an error when closing the `--outfile` file fails. Before, they printed a message but exited 0, so a script could go on to use an incomplete file.
+
 ## [v1.2.0] - 2026-10-11
 
 ### Changed

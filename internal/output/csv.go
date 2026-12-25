@@ -4,7 +4,6 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
-	"os"
 )
 
 // Write writes rows as CSV to w. The first row is treated as the header.
@@ -27,15 +26,5 @@ func Write(w io.Writer, rows [][]string, limit int) error {
 
 // WriteFile writes rows as CSV to the named file.
 func WriteFile(path string, rows [][]string, limit int) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return fmt.Errorf("creating output file: %w", err)
-	}
-	defer func(f *os.File) {
-		err := f.Close()
-		if err != nil {
-			_, _ = fmt.Fprintf(os.Stderr, "error closing output file %s: %v\n", path, err)
-		}
-	}(f)
-	return Write(f, rows, limit)
+	return writeFile(path, rows, limit, Write)
 }
