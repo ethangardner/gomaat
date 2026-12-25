@@ -199,10 +199,10 @@ func isFullHash(s string) bool {
 // subtract from. Returns nil when there's nothing to restrict.
 //
 // Git reads pathspecs relative to the directory it runs in (-C <--path>), but
-// --path names the repository and exclude patterns match paths from its root,
-// so the default include and the excludes are anchored with :(top). Plain "."
-// would silently narrow the output to --path's subdirectory. Includes are the
-// user's own git pathspecs and keep git's meaning.
+// for the log commands --path names the repository, and exclude patterns match
+// paths from its root, so the default include and the excludes are anchored
+// with :(top). Plain "." would silently narrow the output to --path's
+// subdirectory, which only cloc wants. Includes keep git's meaning.
 func buildPathspecArgs(includes, excludes []string) []string {
 	var dirExcludes []string
 	for _, pattern := range excludes {

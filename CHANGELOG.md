@@ -23,6 +23,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 
 ### Fixed
 
+- `cloc --path <dir>` counts only the tracked files under that directory. Before, it counted the whole repository, so running `cloc` from a subdirectory did too. File names and `--exclude` patterns are still relative to the repository root.
 - Analyses and `cloc` exit with an error when closing the `--outfile` file fails. Before, they printed a message but exited 0, so a script could go on to use an incomplete file.
 
 ## [v1.2.0] - 2026-10-11

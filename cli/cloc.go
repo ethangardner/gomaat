@@ -30,6 +30,7 @@ func newClocCmd() *cobra.Command {
 Examples:
   gomaat cloc
   gomaat cloc --path /path/to/repo
+  gomaat cloc --path internal/
   gomaat cloc --exclude vendor/ --exclude '*.pb.go'
   gomaat cloc --by-file -o results.csv`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -67,14 +68,17 @@ Examples:
 		},
 	}
 
-	cmd.Flags().StringVar(&path, "path", ".", "path to analyze")
+	cmd.Flags().StringVar(&path, "path", ".", "directory to analyze; only tracked files under it are counted")
 	cmd.Flags().BoolVar(&byFile, "by-file", false, "show results per file instead of per language")
 	cmd.Flags().StringArrayVar(&excludes, "exclude", nil, "exclude paths matching this pattern (repeatable, supports globs)")
 
 	return cmd
 }
 
-// gitTrackedFiles returns absolute paths of tracked files under path.
+// gitTrackedFiles returns the absolute paths of the tracked files under path,
+// and the root of the repository containing it. Directory excludes match paths
+// from the repository root, not from path. It fails if path isn't an existing
+// directory in a git repository.
 func gitTrackedFiles(path string, excludes []string) ([]string, string, error) {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
@@ -95,7 +99,9 @@ func gitTrackedFiles(path string, excludes []string) ([]string, string, error) {
 
 	// -z separates paths with NUL and never quotes them; without it git
 	// quotes non-ASCII paths ("\303\251.go"), which don't exist on disk.
-	lsArgs := append([]string{"-C", repoRoot, "ls-files", "-z"}, buildPathspecArgs(nil, excludes)...)
+	// Running in absPath makes "." limit the listing to it; --full-name still
+	// prints paths from the repository root.
+	lsArgs := append([]string{"-C", absPath, "ls-files", "-z", "--full-name"}, buildPathspecArgs([]string{"."}, excludes)...)
 	cmd := exec.Command("git", lsArgs...)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr

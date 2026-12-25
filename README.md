@@ -928,7 +928,7 @@ gomaat cloc [flags]
 
 | Flag        | Default      | Description                                                      |
 |-------------|--------------|------------------------------------------------------------------|
-| `--path`    | `.`          | Directory to analyze                                             |
+| `--path`    | `.`          | Directory to analyze; only tracked files under it are counted    |
 | `--by-file` | `false`      | Show results per file instead of per language                    |
 | `--exclude` | _(none)_     | Exclude paths matching this pattern (repeatable, supports globs) |
 | `--outfile` | stdout       | Write output to this file                                        |
@@ -966,6 +966,9 @@ gomaat cloc
 # Analyze a different repo
 gomaat cloc --path /path/to/project
 
+# Analyze one directory of a repo
+gomaat cloc --path internal/
+
 # Exclude vendored and generated files
 gomaat cloc --exclude vendor/ --exclude '*.pb.go'
 
@@ -979,7 +982,7 @@ gomaat cloc --by-file -r 10
 gomaat cloc --format json
 ```
 
-The `--exclude` patterns follow the same rules as `generate-log --exclude`: patterns ending in `/` match directory prefixes; all others are matched as globs against both the full path and the base filename.
+The `--exclude` patterns follow the same rules as `generate-log --exclude`: patterns ending in `/` match directory prefixes; all others are matched as globs against both the full path and the base filename. With `--path` set to a subdirectory, patterns and `--by-file` names are still relative to the repository root.
 
 ---
 
