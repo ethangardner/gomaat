@@ -17,6 +17,17 @@ func TestMonthsBetween(t *testing.T) {
 		{"2024-01-01", "2025-01-01", 12},
 		{"2024-01-01", "2024-01-31", 0}, // same month
 		{"2024-06-01", "2024-01-01", 0}, // future from → clamp to 0
+		{"2024-01-31", "2024-02-01", 0}, // boundary crossed, no month elapsed
+		{"2024-01-15", "2024-02-14", 0}, // one day short
+		{"2024-01-15", "2024-02-15", 1},
+		{"2023-12-31", "2024-04-06", 3},  // from code-maat's own tests
+		{"2024-01-31", "2024-02-28", 0},  // leap year: the 28th isn't month end
+		{"2024-01-31", "2024-02-29", 1},  // month end stands in for the missing 31st
+		{"2023-01-31", "2023-02-28", 1},  // same, non-leap
+		{"2024-02-29", "2025-02-28", 12}, // leap day to month end a year later
+		{"2024-03-31", "2024-04-30", 1},
+		{"2024-01-30", "2024-03-29", 1}, // short of the 30th in a 31-day month
+		{"2023-11-30", "2024-12-31", 13},
 	}
 	for _, tt := range tests {
 		from, _ := time.Parse("2006-01-02", tt.from)
