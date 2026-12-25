@@ -24,6 +24,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 ### Fixed
 
 - Analyses and `cloc` exit with an error when closing the `--outfile` file fails. Before, they printed a message but exited 0, so a script could go on to use an incomplete file.
+- A plain path in a `-g` grouping spec matches with a trailing slash. Before, `src/api/ => API` became the pattern `^src/api//` and silently matched no files, so the group was missing from every result. A plain path naming a single file (`src/main.go => Entry`) now matches that file too, instead of only paths beneath it. The first matching rule wins, so a broad rule that used to be ignored, such as `src/ => All`, now takes files from narrower rules listed after it.
 
 ## [v1.2.0] - 2026-10-11
 
