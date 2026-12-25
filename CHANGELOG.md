@@ -12,6 +12,9 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 ### Changed
 
 - **Breaking:** `generate-log` reads only the commits reachable from `HEAD` instead of every ref, so results from every log-based analysis may change. Before, unmerged branches, rebased or cherry-picked copies, stashes, and git notes all counted as history, and two clones at the same commit could give different numbers. Check out the branch you want to analyze, or pass `--all` to include other branches and tags. In a repository with no commits, `generate-log` now fails instead of writing an empty log. ([#149](https://github.com/ethangardner/gomaat/issues/149))
+- **Breaking:** `soc` no longer accepts `--min-revs`, `--min-shared-revs`, `--min-coupling`, or `--max-coupling`. It never used them, so removing them from a script doesn't change its output. `--max-changeset-size` still works.
+- **Breaking:** commands that take no arguments exit with an error when given one, instead of ignoring it. This catches `gomaat revisions -l logfile.log src/api/`, which analyzed the whole log, and an unquoted `--exclude *.pb.go` that the shell expanded to several files. `whoknows` and `rework` still take arguments.
+- **Breaking:** `cloc` and `generate-log` exit with an error when `--log`, `--group`, or `--team-map-file` is set, as `rework` already did, instead of ignoring it.
 
 ### Added
 

@@ -207,7 +207,7 @@ git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --n
 
 ## Global Flags
 
-These flags are available on every analysis subcommand.
+These flags are available on every analysis subcommand. The commands that read a repository directly (`generate-log`, `cloc`, and `rework`) reject `--log`, `--group`, and `--team-map-file`.
 
 | Flag              | Short | Default      | Description                                                 |
 |-------------------|-------|--------------|-------------------------------------------------------------|
@@ -325,7 +325,11 @@ Aggregate the total coupling for each entity — how many co-change relationship
 gomaat soc -l logfile.log [flags]
 ```
 
-Accepts the same threshold flags as [coupling](#coupling).
+| Flag                   | Short | Default | Description                                                                        |
+|------------------------|-------|---------|------------------------------------------------------------------------------------|
+| `--max-changeset-size` | `-s`  | `30`    | Ignore commits that touch more than this many files (large refactors skew results) |
+
+The other [coupling](#coupling) thresholds don't apply to `soc`, and setting one is an error.
 
 **Output:**
 
