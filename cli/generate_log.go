@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/ethangardner/gomaat/internal/loadfile"
+	"github.com/ethangardner/gomaat/internal/parser"
 	"github.com/spf13/cobra"
 )
 
@@ -206,7 +207,8 @@ func buildPathspecArgs(includes, excludes []string) []string {
 // excludeAuthors or whose rev appears in ignoreRevs, and dropping numstat
 // lines under a kept commit that match excludes. Author and rev only appear
 // on a commit's header line ("--<rev>--<date>--<author>"), so keep/drop is
-// decided there and applied to every following line until the next header —
+// decided there (with the analyses' own parser.ParseHeader, so both read the
+// same values) and applied to every following line until the next header —
 // only one commit's worth of state is held at a time, never the whole log.
 func filterLog(src io.Reader, dst io.Writer, excludes, excludeAuthors []string, ignoreRevs map[string]struct{}) error {
 	reader := bufio.NewReader(src)
@@ -215,7 +217,7 @@ func filterLog(src io.Reader, dst io.Writer, excludes, excludeAuthors []string, 
 		line, err := reader.ReadBytes('\n')
 		if len(line) > 0 {
 			trimmed := string(bytes.TrimRight(line, "\r\n"))
-			if rev, author, ok := parseHeaderLine(trimmed); ok {
+			if rev, _, author, ok := parser.ParseHeader(trimmed); ok {
 				_, ignored := ignoreRevs[rev]
 				keepCurrent = !ignored && !authorExcluded(author, excludeAuthors)
 			}
@@ -233,21 +235,6 @@ func filterLog(src io.Reader, dst io.Writer, excludes, excludeAuthors []string, 
 			return err
 		}
 	}
-}
-
-// parseHeaderLine extracts rev and author from a commit header line
-// ("--<rev>--<date>--<author>"), mirroring internal/parser's own header
-// parsing so filtering agrees with what the parser will later see. ok is
-// false for any other kind of line (numstat or blank).
-func parseHeaderLine(line string) (rev, author string, ok bool) {
-	if !strings.HasPrefix(line, "--") {
-		return "", "", false
-	}
-	parts := strings.SplitN(line, "--", 4)
-	if len(parts) != 4 {
-		return "", "", false
-	}
-	return parts[1], parts[3], true
 }
 
 func authorExcluded(author string, patterns []string) bool {

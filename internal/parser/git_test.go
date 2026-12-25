@@ -107,6 +107,13 @@ func TestParseReaderMalformedInput(t *testing.T) {
 			},
 		},
 		{
+			name:  "malformed header with tabs is not read as a file line",
+			input: "--abc123--2024-01-15--Alice\n--1\t2\tsrc/foo.go\n3\t0\tsrc/bar.go\n",
+			wantCommits: []model.Commit{
+				{Rev: "abc123", Date: "2024-01-15", Author: "Alice", Entity: "src/bar.go", LocAdded: 3},
+			},
+		},
+		{
 			name:  "malformed numstat line is skipped",
 			input: "--abc123--2024-01-15--Alice\nnot-a-numstat-line\n3\t0\tsrc/bar.go\n",
 			wantCommits: []model.Commit{
@@ -127,6 +134,39 @@ func TestParseReaderMalformedInput(t *testing.T) {
 				if commits[i] != want {
 					t.Errorf("commit[%d]: got %v, want %v", i, commits[i], want)
 				}
+			}
+		})
+	}
+}
+
+func TestParseHeader(t *testing.T) {
+	type header struct {
+		rev, date, author string
+		ok                bool
+	}
+	alice := header{"abc123", "2024-01-15", "Alice", true}
+
+	tests := []struct {
+		name string
+		line string
+		want header
+	}{
+		{"plain header", "--abc123--2024-01-15--Alice", alice},
+		{"CRLF remnant", "--abc123--2024-01-15--Alice\r", alice},
+		{"doubled CRLF remnant", "--abc123--2024-01-15--Alice\r\r", alice},
+		{"author containing --", "--abc123--2024-01-15--Alice--Bob", header{"abc123", "2024-01-15", "Alice--Bob", true}},
+		{"empty author", "--abc123--2024-01-15--", header{"abc123", "2024-01-15", "", true}},
+		{"missing field", "--abc123--2024-01-15", header{}},
+		{"text before the first separator", "x--abc123--2024-01-15--Alice", header{}},
+		{"numstat line", "1\t2\tsrc/a--b--c--d.go", header{}},
+		{"blank line", "", header{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got header
+			got.rev, got.date, got.author, got.ok = ParseHeader(tt.line)
+			if got != tt.want {
+				t.Errorf("ParseHeader(%q) = %+v, want %+v", tt.line, got, tt.want)
 			}
 		})
 	}
