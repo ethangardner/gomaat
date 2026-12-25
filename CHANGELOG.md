@@ -24,6 +24,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 ### Fixed
 
 - Analyses and `cloc` exit with an error when closing the `--outfile` file fails. Before, they printed a message but exited 0, so a script could go on to use an incomplete file.
+- `gomaat --version` reports the module version for binaries built with `go install github.com/ethangardner/gomaat/cmd/gomaat@latest`. Before, only release binaries had a version and every other build reported `dev`. Builds from a git clone now report a version based on the current commit.
 
 ## [v1.2.0] - 2026-10-11
 
