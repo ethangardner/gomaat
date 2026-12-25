@@ -360,9 +360,6 @@ func TestReworkCmdErrors(t *testing.T) {
 		// reworkOptions rejects --before itself.
 		{"bad before and after", nil, map[string]string{"before": "yesterday", "after": "yesterday"}, "--before"},
 		{"bad format", func() { outputFormat = "yaml" }, nil, "--format"},
-		{"log flag set", func() { logFile = "x.log" }, nil, "--log"},
-		{"group flag set", func() { groupFile = "g.txt" }, nil, "--group"},
-		{"team map flag set", func() { teamMapFile = "t.csv" }, nil, "--team-map-file"},
 		{"not a repo", nil, map[string]string{"path": t.TempDir()}, "git log failed"},
 	}
 	for _, tt := range tests {

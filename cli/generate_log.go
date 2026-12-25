@@ -46,12 +46,16 @@ Examples:
   gomaat generate-log --exclude vendor/ --exclude '*.pb.go' -o logfile.log
   gomaat generate-log --exclude-author "dependabot[bot]" --exclude-author "renovate*" -o logfile.log
   gomaat generate-log --ignore-revs-file .git-blame-ignore-revs -o logfile.log`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := validateOutputFormat(); err != nil {
 				return err
 			}
 			if outputFormat == "json" {
 				return fmt.Errorf("--format (-f): generate-log writes raw git log text, not tabular data, so JSON output is not supported")
+			}
+			if err := rejectLogOnlyFlags(cmd.Name()); err != nil {
+				return err
 			}
 
 			dateArgs, err := dateRangeArgs(after, before)
