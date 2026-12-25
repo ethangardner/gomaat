@@ -500,6 +500,10 @@ func TestMatchesAuthorPattern(t *testing.T) {
 		{"renovate-bot", "renovate*", true},
 		{"Alice", "renovate*", false},
 		{"alice", "Alice", false}, // case-sensitive
+		{"abc", "a*b*c", true},
+		{"a-b-c", "a*b*c", true},
+		{"a-c", "a*b*c", false},
+		{"ab", "a*b*b", false}, // one "b" can't match both segments
 	}
 
 	for _, tt := range tests {
@@ -676,18 +680,30 @@ func TestRunGitLogExcludeFromSubdirectoryPath(t *testing.T) {
 	}
 }
 
-func TestGenerateLogRunEWithNewFilters(t *testing.T) {
-	resetFlags(t)
+func TestGenerateLogAppliesCommitFilters(t *testing.T) {
 	dir := t.TempDir()
-	initGenLogRepo(t, dir)
-	outFile = filepath.Join(t.TempDir(), "out.log")
-
-	flags := map[string]string{"path": dir, "exclude-author": "nobody-matches-this"}
-	if err := runCmd(t, newGenerateLogCmd(), flags); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	initGitRepo(t, dir)
+	for _, author := range []string{"Alice", "Bob"} {
+		gitRun(t, dir, nil, "config", "user.name", author)
+		commitFiles(t, dir, author+".go")
 	}
-	if !strings.Contains(readOutputFile(t, outFile), "main.go") {
-		t.Errorf("expected main.go in output file")
+	bobsRev := gitRun(t, dir, nil, "rev-parse", "HEAD")
+
+	tests := []struct {
+		name, flag, value string
+		want              []string
+	}{
+		{"unmatched author keeps every commit", "exclude-author", "nobody-matches-this", []string{"Alice.go", "Bob.go"}},
+		{"excluded author", "exclude-author", "Bob", []string{"Alice.go"}},
+		{"ignored rev", "ignore-revs-file", testhelpers.WriteTempFile(t, "ignore-revs", bobsRev), []string{"Alice.go"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := generateLogFiles(t, dir, map[string]string{tt.flag: tt.value})
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("files in log = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 

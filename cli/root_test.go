@@ -88,12 +88,18 @@ func readJSONRecords(t *testing.T, path string) []map[string]string {
 	return records
 }
 
-// runOnFixture runs cmd with flags and args against validLogFixture and
-// returns what it wrote to --outfile. Global flags are reset first.
+// runOnFixture is runOnLog against validLogFixture.
 func runOnFixture(t *testing.T, cmd *cobra.Command, flags map[string]string, args ...string) (string, error) {
 	t.Helper()
+	return runOnLog(t, cmd, validLogFixture(t), flags, args...)
+}
+
+// runOnLog runs cmd with flags and args against the log file at logPath and
+// returns what it wrote to --outfile. Global flags are reset first.
+func runOnLog(t *testing.T, cmd *cobra.Command, logPath string, flags map[string]string, args ...string) (string, error) {
+	t.Helper()
 	resetFlags(t)
-	logFile = validLogFixture(t)
+	logFile = logPath
 	outFile = filepath.Join(t.TempDir(), "out")
 	if err := runCmd(t, cmd, flags, args...); err != nil {
 		return "", err

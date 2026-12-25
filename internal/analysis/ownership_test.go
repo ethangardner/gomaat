@@ -127,11 +127,15 @@ func TestFormatBusFactor(t *testing.T) {
 }
 
 func TestKnowledgeLoss(t *testing.T) {
-	former := map[string]struct{}{"Alice": {}, "Ghost": {}}
+	former := map[string]struct{}{"Alice": {}, "Carol": {}, "Ghost": {}}
 	commits := []model.Commit{
 		// solely owned by a former author
 		{Author: "Alice", Entity: "legacy.go", LocAdded: 40},
 		{Author: "Alice", Entity: "legacy.go", LocAdded: 60},
+		// two former authors
+		{Author: "Alice", Entity: "handed-over.go", LocAdded: 30},
+		{Author: "Carol", Entity: "handed-over.go", LocAdded: 20},
+		{Author: "Bob", Entity: "handed-over.go", LocAdded: 50},
 		// mixed ownership
 		{Author: "Alice", Entity: "mixed.go", LocAdded: 25},
 		{Author: "Bob", Entity: "mixed.go", LocAdded: 75},
@@ -144,6 +148,7 @@ func TestKnowledgeLoss(t *testing.T) {
 	got := KnowledgeLoss(commits, model.Options{FormerAuthors: former})
 	want := []KnowledgeLossResult{
 		{Entity: "legacy.go", FormerAdded: 100, TotalAdded: 100, Loss: 100},
+		{Entity: "handed-over.go", FormerAdded: 50, TotalAdded: 100, Loss: 50},
 		{Entity: "mixed.go", FormerAdded: 25, TotalAdded: 100, Loss: 25},
 		{Entity: "fresh.go", FormerAdded: 0, TotalAdded: 10, Loss: 0},
 	}
