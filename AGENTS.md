@@ -18,6 +18,7 @@ make fmt           # gofmt all packages
 make vet           # go vet ./...
 make lint          # golangci-lint run
 make dup           # jscpd duplicate-code report (needs Node.js; config in .jscpd.json)
+make mutate        # gremlins mutation tests (options via GREMLINS_FLAGS, e.g. --dry-run)
 make tidy          # go mod tidy && go mod verify
 make watchtest     # rerun tests on file change (requires entr)
 ```
