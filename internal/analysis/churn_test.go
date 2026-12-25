@@ -1,9 +1,11 @@
 package analysis
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/internal/testhelpers"
 )
 
 // shared fixture for all churn tests
@@ -101,6 +103,17 @@ func TestEntityOwnership(t *testing.T) {
 	assertFormattedRows(t, FormatEntityOwnership(results, model.Options{}), "entity", 4)
 }
 
+func TestEntityOwnershipSumsAnAuthorsCommits(t *testing.T) {
+	commits := []model.Commit{
+		{Rev: "r1", Author: "Alice", Entity: "foo.go", LocAdded: 10, LocDeleted: 5},
+		{Rev: "r2", Author: "Alice", Entity: "foo.go", LocAdded: 4, LocDeleted: 2},
+	}
+	got := EntityOwnership(commits, model.Options{})
+	if want := []EntityOwnershipResult{{"foo.go", "Alice", 14, 7}}; !slices.Equal(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
 func TestEntityOwnershipEmpty(t *testing.T) {
 	results := EntityOwnership(nil, model.Options{})
 	assertEmptyResults(t, results)
@@ -122,6 +135,17 @@ func TestMainDev(t *testing.T) {
 	}
 
 	assertFormattedRows(t, FormatMainDev(results, model.Options{}), "entity", 3)
+}
+
+func TestMainDevTiesBrokenByAuthor(t *testing.T) {
+	commits := []model.Commit{
+		{Author: "Carol", Entity: "foo.go", LocAdded: 5},
+		{Author: "Alice", Entity: "foo.go", LocAdded: 5},
+		{Author: "Bob", Entity: "foo.go", LocAdded: 5},
+	}
+	testhelpers.AssertStableOrder(t, "with the alphabetically first tied author", []string{"Alice"},
+		func() []ContributorResult { return MainDev(commits, model.Options{}) },
+		func(r ContributorResult) string { return r.Contributor })
 }
 
 func TestMainDevEmpty(t *testing.T) {
