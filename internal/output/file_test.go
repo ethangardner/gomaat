@@ -8,6 +8,21 @@ import (
 	"testing"
 )
 
+// writeLimitedFile has write save the data rows foo.go and bar.go with a limit
+// of 1, and returns the file's content, which should hold only foo.go.
+func writeLimitedFile(t *testing.T, write func(string, [][]string, int) error) []byte {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "out")
+	if err := write(path, [][]string{{"entity"}, {"foo.go"}, {"bar.go"}}, 1); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading output file: %v", err)
+	}
+	return data
+}
+
 func TestWriteFileReturnsErrors(t *testing.T) {
 	errWrite := errors.New("write failed")
 	tests := []struct {
