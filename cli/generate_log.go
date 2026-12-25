@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ethangardner/gomaat/internal/loadfile"
+	"github.com/ethangardner/gomaat/internal/output"
 	"github.com/ethangardner/gomaat/internal/parser"
 	"github.com/spf13/cobra"
 )
@@ -45,7 +46,7 @@ Examples:
   gomaat generate-log --exclude vendor/ --exclude '*.pb.go' -o logfile.log
   gomaat generate-log --exclude-author "dependabot[bot]" --exclude-author "renovate*" -o logfile.log
   gomaat generate-log --ignore-revs-file .git-blame-ignore-revs -o logfile.log`,
-		RunE: func(cmd *cobra.Command, args []string) (err error) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := validateOutputFormat(); err != nil {
 				return err
 			}
@@ -66,34 +67,22 @@ Examples:
 				}
 			}
 
-			dst := os.Stdout
-			var outHandle *os.File
-			if outFile != "" {
-				outHandle, err = os.Create(outFile)
-				if err != nil {
-					return fmt.Errorf("creating output file: %w", err)
-				}
-				defer func() {
-					if closeErr := outHandle.Close(); closeErr != nil && err == nil {
-						err = closeErr
-					}
-				}()
-				dst = outHandle
-			}
-
 			filters := logFilters{
 				Excludes:       excludes,
 				ExcludeAuthors: excludeAuthors,
 				IgnoreRevs:     ignoreRevs,
 				AllRefs:        allRefs,
 			}
-			if err := runGitLog(path, dateArgs, filters, dst); err != nil {
+			writeLog := func(dst io.Writer) error {
+				return runGitLog(path, dateArgs, filters, dst)
+			}
+			if outFile == "" {
+				return writeLog(os.Stdout)
+			}
+			if err := output.ReplaceFile(outFile, writeLog); err != nil {
 				return err
 			}
-
-			if outFile != "" {
-				fmt.Fprintf(os.Stderr, "Log written to %s\n", outFile)
-			}
+			fmt.Fprintf(os.Stderr, "Log written to %s\n", outFile)
 			return nil
 		},
 	}
