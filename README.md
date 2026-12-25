@@ -148,6 +148,7 @@ gomaat generate-log [flags]
 | `--exclude`          | _(none)_        | Exclude paths matching this pattern (repeatable, supports globs)                                    |
 | `--exclude-author`   | _(none)_        | Exclude commits by this author name (repeatable, case-sensitive, matches `%aN`; `*` is the only wildcard, so `[bot]` matches literally) |
 | `--ignore-revs-file` | _(none)_        | Drop commits listed in this file (one full SHA per line, same format as `git blame --ignore-revs-file`) |
+| `--all`              | `false`         | Include commits from every branch and tag, not just those reachable from `HEAD` (stashes and notes are never included) |
 
 **Examples:**
 
@@ -182,7 +183,7 @@ The log is generated using:
 git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --no-merges [--after=DATE] [--before=DATE] [-- :(top) :(top,exclude,literal)DIR/ ...]
 ```
 
-> **Note:** the log contains only commits reachable from `HEAD`, so check out the branch you want to analyze (usually `main`). Two clones at the same commit give the same history, whatever other branches they have. A repository with no commits is an error.
+> **Note:** the log contains only commits reachable from `HEAD`, so check out the branch you want to analyze (usually `main`). Two full clones at the same commit give the same history, whatever other branches they have; a shallow clone has only the commits it fetched. A repository with no commits is an error.
 
 > **Note:** `--all` adds every local branch, remote-tracking branch, and tag. That counts unmerged and abandoned work as history, counts a rebased or cherry-picked commit once per copy, and makes results depend on which refs your clone has. Stashes and git notes are never included, with or without `--all`.
 

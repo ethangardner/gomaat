@@ -140,15 +140,25 @@ func TestRunGitLogExcludesMergeCommits(t *testing.T) {
 	}
 }
 
-// The stash holds both a staged change and an untracked file because git
-// records them as separate commits.
+// Each ref in refs is the only one that reaches its commit, so --all has to
+// cover branches, tags and remote-tracking branches separately. The stash holds
+// both a staged change and an untracked file because git records them as
+// separate commits.
 func TestGenerateLogRefSelection(t *testing.T) {
 	dir := t.TempDir()
 	initGitRepo(t, dir)
 	commitFiles(t, dir, "main.go")
 
-	gitRun(t, dir, nil, "checkout", "-b", "other")
-	commitFiles(t, dir, "other.go")
+	refs := map[string]string{
+		"branch.go": "refs/heads/other",
+		"remote.go": "refs/remotes/origin/x",
+		"tag.go":    "refs/tags/v1",
+	}
+	for file, ref := range refs {
+		gitRun(t, dir, nil, "checkout", "--detach", "main")
+		commitFiles(t, dir, file)
+		gitRun(t, dir, nil, "update-ref", ref, "HEAD")
+	}
 	gitRun(t, dir, nil, "checkout", "main")
 
 	gitRun(t, dir, nil, "notes", "add", "-m", "note")
@@ -165,7 +175,7 @@ func TestGenerateLogRefSelection(t *testing.T) {
 		want  []string
 	}{
 		{"default reads HEAD", nil, []string{"main.go"}},
-		{"--all adds other branches", map[string]string{"all": "true"}, []string{"main.go", "other.go"}},
+		{"--all adds other branches and tags", map[string]string{"all": "true"}, []string{"branch.go", "main.go", "remote.go", "tag.go"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -670,11 +680,23 @@ func TestGenerateLogRunEWritesToFile(t *testing.T) {
 }
 
 func TestGenerateLogRunEPropagatesRunGitLogError(t *testing.T) {
-	resetFlags(t)
-	dir := t.TempDir() // not a git repo
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, dir string)
+	}{
+		{"not a git repo", func(*testing.T, string) {}},
+		{"repo with no commits", initGitRepo},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resetFlags(t)
+			dir := t.TempDir()
+			tt.setup(t, dir)
 
-	err := runCmd(t, newGenerateLogCmd(), map[string]string{"path": dir})
-	assertErrContains(t, err, "git log failed")
+			err := runCmd(t, newGenerateLogCmd(), map[string]string{"path": dir})
+			assertErrContains(t, err, "git log failed")
+		})
+	}
 }
 
 func TestRunGitLogStartFailsWithoutGitBinary(t *testing.T) {
