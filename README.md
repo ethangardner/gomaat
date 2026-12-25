@@ -144,7 +144,7 @@ gomaat generate-log [flags]
 | `--after`            | _(all history)_ | Only include commits on or after this date (`YYYY-MM-DD`, UTC)                                      |
 | `--before`           | _(all history)_ | Only include commits before this date, not including the day itself (`YYYY-MM-DD`, UTC)             |
 | `--path`             | `.`             | Path to the git repository                                                                          |
-| `--outfile`          | stdout          | Write the log to this file                                                                          |
+| `--outfile`          | stdout          | Write the log to this file. An existing file is replaced only once the whole log has been written, by renaming a temporary file from the same directory, so that directory must be writable |
 | `--exclude`          | _(none)_        | Exclude paths matching this pattern (repeatable, supports globs)                                    |
 | `--exclude-author`   | _(none)_        | Exclude commits by this author name (repeatable, case-sensitive, matches `%aN`; `*` is the only wildcard, so `[bot]` matches literally) |
 | `--ignore-revs-file` | _(none)_        | Drop commits listed in this file (one full SHA per line, same format as `git blame --ignore-revs-file`) |

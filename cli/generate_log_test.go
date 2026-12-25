@@ -746,9 +746,13 @@ func TestGenerateLogRunEPropagatesRunGitLogError(t *testing.T) {
 			resetFlags(t)
 			dir := t.TempDir()
 			tt.setup(t, dir)
+			outFile = testhelpers.WriteTempFile(t, "out.log", "previous log")
 
 			err := runCmd(t, newGenerateLogCmd(), map[string]string{"path": dir})
 			assertErrContains(t, err, "git log failed")
+			if got := readOutputFile(t, outFile); got != "previous log" {
+				t.Errorf("output file = %q, want the previous log kept", got)
+			}
 		})
 	}
 }
