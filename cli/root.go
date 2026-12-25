@@ -256,7 +256,7 @@ func init() {
 	// Coupling subcommand (with pairwise thresholds and verbose flag)
 	couplingCmd := newCouplingCmd("coupling", "Detect temporal coupling between modules", analysis.Coupling, analysis.FormatCoupling,
 		func(cmd *cobra.Command, cf *couplingFlags) {
-			cmd.Flags().IntVarP(&cf.minRevs, "min-revs", "n", cf.minRevs, "minimum revisions to include entity")
+			cmd.Flags().IntVarP(&cf.minRevs, "min-revs", "n", cf.minRevs, "minimum average revisions of the two files in a pair")
 			cmd.Flags().IntVarP(&cf.minSharedRevs, "min-shared-revs", "m", cf.minSharedRevs, "minimum shared revisions for coupling")
 			cmd.Flags().Float64VarP(&cf.minCoupling, "min-coupling", "i", cf.minCoupling, "minimum coupling percentage")
 			cmd.Flags().Float64VarP(&cf.maxCoupling, "max-coupling", "x", cf.maxCoupling, "maximum coupling percentage")

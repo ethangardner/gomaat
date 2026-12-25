@@ -30,6 +30,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 - `generate-log` and `rework` select the same commits for `--after` and `--before` at any time of day and in any time zone. Before, git filled in the current local time, so results near either date changed with the hour. Both dates now mean midnight UTC: `--after` includes its own day and `--before` doesn't, so consecutive periods that share a date don't overlap.
 - `generate-log` exits with an error when `--after` or `--before` isn't a valid `YYYY-MM-DD` date. Before, a typo such as `2023-13-45` gave a wrong or empty log and exited 0. Other formats git accepts, such as `2.weeks`, are now rejected too.
 - `generate-log --outfile` keeps the existing log when `git log` fails, for example because of a wrong `--path`. Before, it emptied the file first, so later analyses ran on an empty log. The new log is written to a temporary file in the same directory and then renamed, so that directory must be writable.
+- `coupling --help` describes `--min-revs` as the minimum average revisions of the two files in a pair, which is how the threshold is applied. Before, it said the minimum applied to each entity.
 
 ## [v1.2.0] - 2026-10-11
 
