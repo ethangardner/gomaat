@@ -245,6 +245,7 @@ func TestCouplingCmdsRunE(t *testing.T) {
 		wantEntities bool
 	}{
 		{"coupling", "coupling", map[string]string{"min-revs": "1", "min-shared-revs": "1", "min-coupling": "0"}, true},
+		{"coupling drops pairs over max-coupling", "coupling", map[string]string{"min-revs": "1", "min-shared-revs": "1", "min-coupling": "0", "max-coupling": "50"}, false},
 		{"soc", "soc", nil, true},
 		{"soc drops commits over max-changeset-size", "soc", map[string]string{"max-changeset-size": "1"}, false},
 	}
