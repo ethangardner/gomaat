@@ -280,7 +280,7 @@ gomaat coupling -l logfile.log [flags]
 
 | Flag                   | Short | Default | Description                                                                        |
 |------------------------|-------|---------|------------------------------------------------------------------------------------|
-| `--min-revs`           | `-n`  | `5`     | Minimum revisions for an entity to be included                                     |
+| `--min-revs`           | `-n`  | `5`     | Minimum average revisions of the two files in a pair (not applied to each file)    |
 | `--min-shared-revs`    | `-m`  | `5`     | Minimum number of shared revisions between a pair                                  |
 | `--min-coupling`       | `-i`  | `30`    | Minimum coupling percentage to report                                              |
 | `--max-coupling`       | `-x`  | `100`   | Maximum coupling percentage to report                                              |
@@ -552,13 +552,13 @@ gomaat main-dev-by-revs -l logfile.log
 
 **Output:**
 
-| Column        | Description                    |
-|---------------|--------------------------------|
-| `entity`      | File path                      |
-| `main-dev`    | Author with the most revisions |
-| `added`       | Revisions by main developer    |
-| `total-added` | Total revisions to this entity |
-| `ownership`   | Main developer's share (%)     |
+| Column       | Description                    |
+|--------------|--------------------------------|
+| `entity`     | File path                      |
+| `main-dev`   | Author with the most revisions |
+| `revs`       | Revisions by main developer    |
+| `total-revs` | Total revisions to this entity |
+| `ownership`  | Main developer's share (%)     |
 
 Sorted by `entity` ascending.
 
@@ -972,8 +972,8 @@ gomaat cloc --exclude vendor/ --exclude '*.pb.go'
 # Per-file breakdown saved to CSV
 gomaat cloc --by-file -o cloc.csv
 
-# Top 10 largest files by code
-gomaat cloc --by-file -r 10
+# Top 10 largest files by code (--by-file sorts by path, so sort on the Code column)
+gomaat cloc --by-file | tail -n +2 | sort -t, -k5 -nr | head -10
 
 # Per-language breakdown as JSON
 gomaat cloc --format json
