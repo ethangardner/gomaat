@@ -18,7 +18,7 @@ var reworkEpoch = time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 func day(n int) time.Time { return reworkEpoch.AddDate(0, 0, n) }
 
 // reworkOpts uses a 14-day window judged at day 100, so every line added
-// before day 86 is old enough to judge.
+// on or before day 86 is old enough to judge.
 var reworkOpts = model.Options{ReworkWindow: 14 * 24 * time.Hour, ReworkTimeNow: day(100)}
 
 func commitsOf(cs ...gitdiff.Commit) iter.Seq2[gitdiff.Commit, error] {
@@ -68,6 +68,14 @@ func TestRework(t *testing.T) {
 			want: []ReworkResult{{"a.go", 4, 2, 50}},
 		},
 		{
+			name: "deletion exactly at the end of the window is rework",
+			commits: []gitdiff.Commit{
+				commitOn(0, addFile("a.go", "one()", "two()")),
+				commitOn(14, fileDiff("a.go", gitdiff.Hunk{OldStart: 1, NewStart: 0, Deleted: []string{"one()"}})),
+			},
+			want: []ReworkResult{{"a.go", 2, 1, 50}},
+		},
+		{
 			name: "deletion after the window is not rework",
 			commits: []gitdiff.Commit{
 				commitOn(0, addFile("a.go", "one()", "two()")),
@@ -94,6 +102,16 @@ func TestRework(t *testing.T) {
 				// ...and the edited line is still judged from day 0: removing it
 				// on day 20 is outside that window.
 				commitOn(20, fileDiff("a.go", gitdiff.Hunk{OldStart: 1, NewStart: 0, Deleted: []string{"if count >= limit {"}})),
+			},
+			want: []ReworkResult{{"a.go", 1, 0, 0}},
+		},
+		{
+			name: "edit at exactly the minimum similarity keeps the original line",
+			commits: []gitdiff.Commit{
+				commitOn(0, addFile("a.go", "a b c d e")),
+				// 3 of 5 tokens shared: similarity 0.6
+				commitOn(3, fileDiff("a.go", gitdiff.Hunk{OldStart: 1, NewStart: 1,
+					Deleted: []string{"a b c d e"}, Added: []string{"a b c x y"}})),
 			},
 			want: []ReworkResult{{"a.go", 1, 0, 0}},
 		},
@@ -162,6 +180,13 @@ func TestRework(t *testing.T) {
 				commitOn(91, fileDiff("young.go", gitdiff.Hunk{OldStart: 1, NewStart: 0, Deleted: []string{"a()"}})),
 			},
 			want: []ReworkResult{},
+		},
+		{
+			name: "lines whose window ends exactly now are judged",
+			commits: []gitdiff.Commit{
+				commitOn(86, addFile("a.go", "a()")),
+			},
+			want: []ReworkResult{{"a.go", 1, 0, 0}},
 		},
 		{
 			name: "merge-introduced lines count as landing at merge time",
@@ -267,6 +292,7 @@ func TestTokenSimilarity(t *testing.T) {
 		{"if x > 0 {", "if x >= 0 {", 1},
 		{"legacy()", "fresh()", 0},
 		{"return nil", "return err", 0.5},
+		{"x", "x x", 2.0 / 3}, // one "x" can't match twice
 		{"naïve_name := compute(a, b)", "naïve_name := compute(a, c)", 0.75},
 		// punctuation-only lines compare their punctuation instead
 		{")", "),", 2.0 / 3},

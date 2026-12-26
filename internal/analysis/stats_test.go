@@ -22,8 +22,10 @@ func TestQuantileExactRanks(t *testing.T) {
 }
 
 func TestQuantileInterpolation(t *testing.T) {
-	sorted := []float64{1, 2, 3, 4}
-	cases := map[float64]float64{0.25: 1.75, 0.5: 2.5, 0.75: 3.25}
+	// Neighbours must not be 1 apart: scaling by a gap of 1 can't be told from
+	// dividing by it.
+	sorted := []float64{10, 20, 30, 40}
+	cases := map[float64]float64{0.25: 17.5, 0.5: 25, 0.75: 32.5}
 	for p, want := range cases {
 		if got := quantile(sorted, p); !floatEquals(got, want) {
 			t.Errorf("quantile(%v, %v) = %v, want %v", sorted, p, got, want)
@@ -58,6 +60,9 @@ func TestSampleStddevEdgeCases(t *testing.T) {
 	}
 	if got := sampleStddev([]float64{5}, 5); got != 0 {
 		t.Errorf("sampleStddev(single) = %v, want 0", got)
+	}
+	if got, want := sampleStddev([]float64{1, 3}, 2), math.Sqrt(2); !floatEquals(got, want) {
+		t.Errorf("sampleStddev(two values) = %v, want %v", got, want)
 	}
 	want := math.Sqrt(2.5)
 	if got := sampleStddev([]float64{1, 2, 3, 4, 5}, 3); !floatEquals(got, want) {
