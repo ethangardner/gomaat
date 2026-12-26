@@ -144,15 +144,44 @@ func TestMainDev(t *testing.T) {
 	assertFormattedRows(t, FormatMainDev(results, model.Options{}), "entity", 3)
 }
 
-func TestMainDevTiesBrokenByAuthor(t *testing.T) {
-	commits := []model.Commit{
-		{Author: "Carol", Entity: "foo.go", LocAdded: 5},
-		{Author: "Alice", Entity: "foo.go", LocAdded: 5},
-		{Author: "Bob", Entity: "foo.go", LocAdded: 5},
+func TestMainDevPicksContributor(t *testing.T) {
+	tests := []struct {
+		name    string
+		rule    string
+		commits []model.Commit
+		want    string
+	}{
+		{
+			name: "tied authors",
+			rule: "with the alphabetically first tied author",
+			commits: []model.Commit{
+				{Author: "Carol", Entity: "foo.go", LocAdded: 5},
+				{Author: "Alice", Entity: "foo.go", LocAdded: 5},
+				{Author: "Bob", Entity: "foo.go", LocAdded: 5},
+			},
+			want: "Alice",
+		},
+		{
+			// The top author comes last: small maps iterate in insertion
+			// order from a random start, so the top author is rarely seen
+			// first, which is the one order that hides a broken comparison.
+			name: "unequal counts",
+			rule: "with the author who added the most lines",
+			commits: []model.Commit{
+				{Author: "Alice", Entity: "foo.go", LocAdded: 2},
+				{Author: "Bob", Entity: "foo.go", LocAdded: 10},
+			},
+			want: "Bob",
+		},
 	}
-	testhelpers.AssertStableOrder(t, "with the alphabetically first tied author", []string{"Alice"},
-		func() []ContributorResult { return MainDev(commits, model.Options{}) },
-		func(r ContributorResult) string { return r.Contributor })
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testhelpers.AssertStableOrder(t, tt.rule, []string{tt.want},
+				func() []ContributorResult { return MainDev(tt.commits, model.Options{}) },
+				func(r ContributorResult) string { return r.Contributor })
+		})
+	}
 }
 
 func TestMainDevEmpty(t *testing.T) {
