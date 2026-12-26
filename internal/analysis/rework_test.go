@@ -18,7 +18,7 @@ var reworkEpoch = time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 func day(n int) time.Time { return reworkEpoch.AddDate(0, 0, n) }
 
 // reworkOpts uses a 14-day window judged at day 100, so every line added
-// before day 86 is old enough to judge.
+// on or before day 86 is old enough to judge.
 var reworkOpts = model.Options{ReworkWindow: 14 * 24 * time.Hour, ReworkTimeNow: day(100)}
 
 func commitsOf(cs ...gitdiff.Commit) iter.Seq2[gitdiff.Commit, error] {
@@ -292,6 +292,7 @@ func TestTokenSimilarity(t *testing.T) {
 		{"if x > 0 {", "if x >= 0 {", 1},
 		{"legacy()", "fresh()", 0},
 		{"return nil", "return err", 0.5},
+		{"x", "x x", 2.0 / 3}, // one "x" can't match twice
 		{"naïve_name := compute(a, b)", "naïve_name := compute(a, c)", 0.75},
 		// punctuation-only lines compare their punctuation instead
 		{")", "),", 2.0 / 3},

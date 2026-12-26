@@ -114,6 +114,13 @@ func TestEntityOwnershipSumsAnAuthorsCommits(t *testing.T) {
 	}
 }
 
+func TestEntityOwnershipSortedByEntityThenAuthor(t *testing.T) {
+	want := []string{"bar.go Alice", "foo.go Alice", "foo.go Bob"}
+	testhelpers.AssertStableOrder(t, "by entity then author", want,
+		func() []EntityOwnershipResult { return EntityOwnership(churnCommits, model.Options{}) },
+		func(r EntityOwnershipResult) string { return r.Entity + " " + r.Author })
+}
+
 func TestEntityOwnershipEmpty(t *testing.T) {
 	results := EntityOwnership(nil, model.Options{})
 	assertEmptyResults(t, results)

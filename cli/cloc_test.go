@@ -101,7 +101,9 @@ func TestApplyClocExcludesNoOp(t *testing.T) {
 func TestApplyClocExcludesRemovesFile(t *testing.T) {
 	result := buildResult(
 		fileSpec{"src/main.go", "Go", 60, 6, 4},
-		fileSpec{"vendor/lib.go", "Go", 40, 4, 4},
+		// Counts differ from main.go's, so a total set to the excluded file's
+		// counts can't pass for one with them subtracted.
+		fileSpec{"vendor/lib.go", "Go", 40, 4, 3},
 	)
 
 	applyClocExcludes(result, []string{"vendor/"})
@@ -114,22 +116,15 @@ func TestApplyClocExcludesRemovesFile(t *testing.T) {
 	}
 
 	lang := result.Languages["Go"]
-	if lang.Code != 60 {
-		t.Errorf("language Code: got %d, want 60", lang.Code)
-	}
-	if lang.Comments != 6 {
-		t.Errorf("language Comments: got %d, want 6", lang.Comments)
-	}
-	if lang.Blanks != 4 {
-		t.Errorf("language Blanks: got %d, want 4", lang.Blanks)
+	for name, got := range map[string]*gocloc.Language{"Go": lang, "total": result.Total} {
+		if got.Code != 60 || got.Comments != 6 || got.Blanks != 4 {
+			t.Errorf("%s code/comments/blanks: got %d/%d/%d, want 60/6/4", name, got.Code, got.Comments, got.Blanks)
+		}
 	}
 	if len(lang.Files) != 1 || lang.Files[0] != "src/main.go" {
 		t.Errorf("language Files: got %v, want [src/main.go]", lang.Files)
 	}
 
-	if result.Total.Code != 60 {
-		t.Errorf("total Code: got %d, want 60", result.Total.Code)
-	}
 	if result.Total.Total != 1 {
 		t.Errorf("total file count: got %d, want 1", result.Total.Total)
 	}
@@ -530,14 +525,20 @@ func TestClocRunEWithExcludes(t *testing.T) {
 	resetFlags(t)
 	dir := t.TempDir()
 	initGitRepo(t, dir)
-	commitFiles(t, dir, "main.go", "types.pb.go")
+	// gocloc counts files with identical content once, so these must differ.
+	writeRepoFile(t, dir, "main.go", "package main\n")
+	writeRepoFile(t, dir, "src/types.pb.go", "package src\n")
+	commitAll(t, dir, "initial", "")
 	outFile = filepath.Join(t.TempDir(), "out.csv")
 
-	if err := runCmd(t, newClocCmd(), map[string]string{"path": dir, "exclude": "*.pb.go"}); err != nil {
+	// A pattern with a directory only matches paths relative to the repo root.
+	exclude := filepath.Join("src", "*.pb.go")
+	if err := runCmd(t, newClocCmd(), map[string]string{"path": dir, "exclude": exclude}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if strings.Contains(readOutputFile(t, outFile), "types.pb.go") {
-		t.Errorf("expected types.pb.go to be excluded")
+	want := "Language,Files,Blank,Comment,Code\nGo,1,0,0,1\nTOTAL,1,0,0,1\n"
+	if got := readOutputFile(t, outFile); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
 

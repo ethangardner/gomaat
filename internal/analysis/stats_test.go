@@ -61,6 +61,9 @@ func TestSampleStddevEdgeCases(t *testing.T) {
 	if got := sampleStddev([]float64{5}, 5); got != 0 {
 		t.Errorf("sampleStddev(single) = %v, want 0", got)
 	}
+	if got, want := sampleStddev([]float64{1, 3}, 2), math.Sqrt(2); !floatEquals(got, want) {
+		t.Errorf("sampleStddev(two values) = %v, want %v", got, want)
+	}
 	want := math.Sqrt(2.5)
 	if got := sampleStddev([]float64{1, 2, 3, 4, 5}, 3); !floatEquals(got, want) {
 		t.Errorf("sampleStddev = %v, want %v", got, want)

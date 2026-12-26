@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/internal/testhelpers"
 )
 
 func TestBusFactor(t *testing.T) {
@@ -165,6 +166,17 @@ func TestKnowledgeLossNoFormerAuthorsInLog(t *testing.T) {
 			t.Errorf("former %v: expected one 0%% result, got %+v", former, results)
 		}
 	}
+}
+
+func TestKnowledgeLossTiesBrokenByEntity(t *testing.T) {
+	commits := []model.Commit{
+		{Author: "Alice", Entity: "zebra.go", LocAdded: 5},
+		{Author: "Alice", Entity: "apple.go", LocAdded: 5},
+	}
+	opts := model.Options{FormerAuthors: map[string]struct{}{"Alice": {}}}
+	testhelpers.AssertStableOrder(t, "by entity", []string{"apple.go", "zebra.go"},
+		func() []KnowledgeLossResult { return KnowledgeLoss(commits, opts) },
+		func(r KnowledgeLossResult) string { return r.Entity })
 }
 
 func TestKnowledgeLossEmpty(t *testing.T) {
