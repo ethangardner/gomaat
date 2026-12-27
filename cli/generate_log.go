@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -214,19 +215,21 @@ func isFullHash(s string) bool {
 
 // buildPathspecArgs builds the trailing "-- <pathspec>..." git arguments:
 // includes limit the command to those paths, and directory excludes (those
-// ending in "/") become literal exclude pathspecs. Glob excludes are left to
+// ending in "/", or "\" on Windows) become literal exclude pathspecs, with
+// forward slashes like the paths git stores. Glob excludes are left to
 // matchesExcludePattern, since git's glob semantics differ from ours. With
 // excludes but no includes, the whole repo stands in so git has something to
 // subtract from. Returns nil when there's nothing to restrict.
 //
 // Git reads pathspecs relative to the directory it runs in (-C <--path>), but
-// --path names the repository and exclude patterns match paths from its root,
-// so the default include and the excludes are anchored with :(top). Plain "."
-// would silently narrow the output to --path's subdirectory. Includes are the
-// user's own git pathspecs and keep git's meaning.
+// for the log commands --path names the repository, and exclude patterns match
+// paths from its root, so the default include and the excludes are anchored
+// with :(top). Plain "." would silently narrow the output to --path's
+// subdirectory, which only cloc wants. Includes keep git's meaning.
 func buildPathspecArgs(includes, excludes []string) []string {
 	var dirExcludes []string
 	for _, pattern := range excludes {
+		pattern = filepath.ToSlash(pattern)
 		if strings.HasSuffix(pattern, "/") {
 			dirExcludes = append(dirExcludes, ":(top,exclude,literal)"+pattern)
 		}
@@ -284,9 +287,9 @@ func authorExcluded(author string, patterns []string) bool {
 }
 
 // matchesAuthorPattern reports whether author matches pattern. Only '*' is
-// treated as a wildcard (unlike filepath.Match's '?' and '[...]' character
+// treated as a wildcard (unlike path.Match's '?' and '[...]' character
 // classes) because author display names commonly contain literal square
-// brackets (e.g. GitHub's "dependabot[bot]"), which filepath.Match would
+// brackets (e.g. GitHub's "dependabot[bot]"), which path.Match would
 // otherwise try to interpret as a character class and fail to match.
 func matchesAuthorPattern(author, pattern string) bool {
 	if !strings.Contains(pattern, "*") {
@@ -313,15 +316,21 @@ func numstatLineMatchesExclude(line string, excludes []string) bool {
 	return len(parts) == 3 && pathMatchesAnyExclude(parts[2], excludes)
 }
 
-func matchesExcludePattern(path, pattern string) bool {
+// matchesExcludePattern reports whether name, a slash-separated path from the
+// repository root, matches an --exclude pattern: a prefix if the pattern ends
+// in "/", otherwise a glob tried against the whole name and its last element.
+// It uses path rather than filepath because on Windows filepath.Match doesn't
+// treat "/" as a separator, so "gen/*.go" would also match "gen/sub/a.go".
+// On Windows a backslash in pattern counts as "/", so it can't escape a glob
+// character there. A malformed glob matches nothing.
+func matchesExcludePattern(name, pattern string) bool {
+	pattern = filepath.ToSlash(pattern)
 	if strings.HasSuffix(pattern, "/") {
-		return strings.HasPrefix(path, pattern)
+		return strings.HasPrefix(name, pattern)
 	}
-	if matched, _ := filepath.Match(pattern, path); matched {
+	if matched, _ := path.Match(pattern, name); matched {
 		return true
 	}
-	if matched, _ := filepath.Match(pattern, filepath.Base(path)); matched {
-		return true
-	}
-	return false
+	matched, _ := path.Match(pattern, path.Base(name))
+	return matched
 }

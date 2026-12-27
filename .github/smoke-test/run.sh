@@ -50,5 +50,7 @@ run team-fragmentation.csv fragmentation -l "$log" -p "$fixtures/teams.csv"
 # --before, so pin it to the day of the repo's last commit instead of now.
 run generate-log.log generate-log --path "$repo"
 run cloc.csv cloc --path "$repo"
+# A subdirectory catches --path scoping changes that a root run can't show.
+run cloc-subdir.csv cloc --path "$repo/internal"
 run cloc-by-file.csv cloc --path "$repo" --by-file
 run rework.csv rework --path "$repo" --before "$(git -C "$repo" log -1 --format=%cs)"

@@ -376,22 +376,14 @@ func TestGitTrackedFilesExcludesDirViaPathspec(t *testing.T) {
 	}
 }
 
-func TestGitTrackedFilesFromSubdirectoryUsesRepoRoot(t *testing.T) {
+// Only files under the requested directory count, but the root and exclude
+// patterns stay relative to the repository, so names match the other commands.
+func TestGitTrackedFilesFromSubdirectory(t *testing.T) {
 	dir := realTempDir(t)
 	initGitRepo(t, dir)
+	commitFiles(t, dir, "root.go", "pkg/main.go", "pkg/gen/types.go", "pkg2/sibling.go")
 
-	nestedDir := filepath.Join(dir, "pkg")
-	if err := os.MkdirAll(nestedDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-
-	tracked := filepath.Join(nestedDir, "main.go")
-	if err := os.WriteFile(tracked, []byte("package pkg\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	gitRun(t, dir, nil, "add", "pkg/main.go")
-
-	files, root, err := gitTrackedFiles(nestedDir, nil)
+	files, root, err := gitTrackedFiles(filepath.Join(dir, "pkg"), []string{"pkg/gen/"})
 	if err != nil {
 		t.Fatalf("gitTrackedFiles: %v", err)
 	}
@@ -399,8 +391,8 @@ func TestGitTrackedFilesFromSubdirectoryUsesRepoRoot(t *testing.T) {
 	if root != dir {
 		t.Errorf("root: got %q, want %q", root, dir)
 	}
-	if len(files) != 1 || files[0] != tracked {
-		t.Errorf("got %v, want [%s]", files, tracked)
+	if want := []string{filepath.Join(dir, "pkg", "main.go")}; !slices.Equal(files, want) {
+		t.Errorf("got %q, want %q", files, want)
 	}
 }
 
@@ -506,39 +498,74 @@ func TestClocRunENoTrackedFiles(t *testing.T) {
 	assertErrContains(t, err, "no git-tracked files found")
 }
 
-func TestClocRunEByFile(t *testing.T) {
-	resetFlags(t)
+// goSource returns Go source with exactly the given number of blank, comment
+// and code lines.
+func goSource(blanks, comments, code int) string {
+	return strings.Repeat("\n", blanks) + strings.Repeat("// c\n", comments) + strings.Repeat("var _ int\n", code)
+}
+
+func TestClocRunERows(t *testing.T) {
 	dir := t.TempDir()
 	initGitRepo(t, dir)
-	commitFiles(t, dir, "main.go")
-	outFile = filepath.Join(t.TempDir(), "out.csv")
+	// Each file's counts use a different decimal digit, so a wrong total shows
+	// which file was wrongly counted or dropped. The contents have to differ
+	// anyway: gocloc counts identical files once.
+	writeRepoFile(t, dir, "main.go", goSource(1, 2, 3))
+	writeRepoFile(t, dir, "gen/types.pb.go", goSource(10, 20, 30))
+	writeRepoFile(t, dir, "vendor/lib.go", goSource(100, 200, 300))
+	commitAll(t, dir, "initial", "")
 
-	if err := runCmd(t, newClocCmd(), map[string]string{"path": dir, "by-file": "true"}); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	const (
+		languageHeader = "Language,Files,Blank,Comment,Code\n"
+		withoutGen     = languageHeader + "Go,2,101,202,303\nTOTAL,2,101,202,303\n"
+	)
+	genDir := filepath.Join(dir, "gen")
+
+	tests := []struct {
+		name  string
+		flags map[string]string
+		want  string
+	}{
+		{"glob exclude", map[string]string{"path": dir, "exclude": "*.pb.go"}, withoutGen},
+		{"path glob exclude", map[string]string{"path": dir, "exclude": "gen/*.go"}, withoutGen},
+		{
+			"directory exclude",
+			map[string]string{"path": dir, "exclude": "vendor/"},
+			languageHeader + "Go,2,11,22,33\nTOTAL,2,11,22,33\n",
+		},
+		{
+			"subdirectory",
+			map[string]string{"path": genDir},
+			languageHeader + "Go,1,10,20,30\nTOTAL,1,10,20,30\n",
+		},
+		{
+			"subdirectory by file",
+			map[string]string{"path": genDir, "by-file": "true"},
+			"File,Language,Blank,Comment,Code\ngen/types.pb.go,Go,10,20,30\n",
+		},
 	}
-	if !strings.Contains(readOutputFile(t, outFile), "main.go") {
-		t.Errorf("expected main.go in by-file output")
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resetFlags(t)
+			outFile = filepath.Join(t.TempDir(), "out.csv")
+
+			if err := runCmd(t, newClocCmd(), tt.flags); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got := readOutputFile(t, outFile); got != tt.want {
+				t.Errorf("got:\n%s\nwant:\n%s", got, tt.want)
+			}
+		})
 	}
 }
 
-func TestClocRunEWithExcludes(t *testing.T) {
-	resetFlags(t)
-	dir := t.TempDir()
-	initGitRepo(t, dir)
-	// gocloc counts files with identical content once, so these must differ.
-	writeRepoFile(t, dir, "main.go", "package main\n")
-	writeRepoFile(t, dir, "src/types.pb.go", "package src\n")
-	commitAll(t, dir, "initial", "")
-	outFile = filepath.Join(t.TempDir(), "out.csv")
-
-	// A pattern with a directory only matches paths relative to the repo root.
-	exclude := filepath.Join("src", "*.pb.go")
-	if err := runCmd(t, newClocCmd(), map[string]string{"path": dir, "exclude": exclude}); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	want := "Language,Files,Blank,Comment,Code\nGo,1,0,0,1\nTOTAL,1,0,0,1\n"
-	if got := readOutputFile(t, outFile); got != want {
-		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+// A pattern written relative to --path excludes nothing and prints no warning,
+// so the help has to say where patterns start.
+func TestClocExcludeHelpNamesRepoRoot(t *testing.T) {
+	const want = "relative to the repository root"
+	if usage := newClocCmd().Flags().Lookup("exclude").Usage; !strings.Contains(usage, want) {
+		t.Errorf("--exclude help: got %q, want it to contain %q", usage, want)
 	}
 }
 
