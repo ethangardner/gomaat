@@ -58,3 +58,15 @@ jobs:
             *SNAPSHOT*) ;;
             *) echo "release build doesn't report the goreleaser version; check ldflags in .goreleaser.yml"; exit 1 ;;
           esac
+
+      # go install builds have no ldflags, so --version must fall back to the
+      # build info. The unit tests call resolveVersion directly and can't see
+      # whether the root command uses it.
+      - name: check unstamped build reports the module version
+        run: |
+          go build -o "$RUNNER_TEMP/gomaat" ./cmd/gomaat
+          out=$("$RUNNER_TEMP/gomaat" --version)
+          echo "$out"
+          case "$out" in
+            *" dev") echo "build without ldflags reports the default version; check rootCmd.Version in cli/root.go"; exit 1 ;;
+          esac
