@@ -257,7 +257,7 @@ func TestGitTrackedFilesOnlyReturnsTrackedFiles(t *testing.T) {
 	}
 }
 
-func TestGitTrackedFilesExcludesDirViaPathspec(t *testing.T) {
+func TestGitTrackedFilesExcludesDir(t *testing.T) {
 	dir := realTempDir(t)
 	initGitRepo(t, dir)
 
@@ -282,7 +282,7 @@ func TestGitTrackedFilesExcludesDirViaPathspec(t *testing.T) {
 
 	for _, f := range files {
 		if f == vendored {
-			t.Errorf("expected %q to be excluded by git pathspec, but it was returned: %v", vendored, files)
+			t.Errorf("expected %q to be excluded, but it was returned: %v", vendored, files)
 		}
 	}
 	if len(files) != 1 || files[0] != kept {
@@ -379,11 +379,12 @@ func TestClocRunENoTrackedFiles(t *testing.T) {
 	tests := []struct {
 		name    string
 		tracked []string
-		exclude string
+		flags   map[string]string
+		suffix  string
 	}{
-		{"empty repo", nil, "vendor/"},
-		{"all excluded by glob", []string{"gen/x.go"}, "*.go"},
-		{"all excluded by directory", []string{"gen/x.go"}, "gen/"},
+		{"empty repo", nil, map[string]string{}, ""},
+		{"all excluded by glob", []string{"gen/x.go"}, map[string]string{"exclude": "*.go"}, " after applying --exclude"},
+		{"all excluded by directory", []string{"gen/x.go"}, map[string]string{"exclude": "gen/"}, " after applying --exclude"},
 	}
 
 	for _, tt := range tests {
@@ -396,8 +397,12 @@ func TestClocRunENoTrackedFiles(t *testing.T) {
 				commitFiles(t, dir, tt.tracked...)
 			}
 
-			err := runCmd(t, newClocCmd(), map[string]string{"path": dir, "exclude": tt.exclude})
-			assertErrContains(t, err, "no git-tracked files found")
+			tt.flags["path"] = dir
+			err := runCmd(t, newClocCmd(), tt.flags)
+			want := "no git-tracked files found in " + dir + tt.suffix
+			if err == nil || err.Error() != want {
+				t.Errorf("got error %v, want %q", err, want)
+			}
 		})
 	}
 }

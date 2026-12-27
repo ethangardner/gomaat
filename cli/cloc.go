@@ -48,6 +48,9 @@ Examples:
 				return err
 			}
 			if len(trackedFiles) == 0 {
+				if len(excludes) > 0 {
+					return fmt.Errorf("no git-tracked files found in %s after applying --exclude", path)
+				}
 				return fmt.Errorf("no git-tracked files found in %s", path)
 			}
 
