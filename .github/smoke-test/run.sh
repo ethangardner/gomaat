@@ -32,8 +32,10 @@ for fmt in csv json; do
   done
   run "coupling.$fmt" coupling -l "$log" "${thresholds[@]}" -f "$fmt"
   run "soc.$fmt" soc -l "$log" -f "$fmt"
-  # A fixed reference date keeps age independent of when the job runs.
-  run "age.$fmt" age -l "$log" -d 2026-01-01 -f "$fmt"
+  # A fixed reference date keeps age independent of when the job runs. It must
+  # be later than most commits, since a file changed after it always gets age 0,
+  # and mid-month, so that comparing days of the month affects the result.
+  run "age.$fmt" age -l "$log" -d 2027-01-15 -f "$fmt"
   run "knowledge-loss.$fmt" knowledge-loss -l "$log" \
     --former-authors "$fixtures/former-authors.csv" -f "$fmt"
   run "orphans.$fmt" orphans -l "$log" --min-lines 100 -f "$fmt"
