@@ -1,9 +1,11 @@
 package analysis
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/internal/testhelpers"
 )
 
 // shared fixture for all churn tests
@@ -101,6 +103,24 @@ func TestEntityOwnership(t *testing.T) {
 	assertFormattedRows(t, FormatEntityOwnership(results, model.Options{}), "entity", 4)
 }
 
+func TestEntityOwnershipSumsAnAuthorsCommits(t *testing.T) {
+	commits := []model.Commit{
+		{Rev: "r1", Author: "Alice", Entity: "foo.go", LocAdded: 10, LocDeleted: 5},
+		{Rev: "r2", Author: "Alice", Entity: "foo.go", LocAdded: 4, LocDeleted: 2},
+	}
+	got := EntityOwnership(commits, model.Options{})
+	if want := []EntityOwnershipResult{{"foo.go", "Alice", 14, 7}}; !slices.Equal(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestEntityOwnershipSortedByEntityThenAuthor(t *testing.T) {
+	want := []string{"bar.go Alice", "foo.go Alice", "foo.go Bob"}
+	testhelpers.AssertStableOrder(t, "by entity then author", want,
+		func() []EntityOwnershipResult { return EntityOwnership(churnCommits, model.Options{}) },
+		func(r EntityOwnershipResult) string { return r.Entity + " " + r.Author })
+}
+
 func TestEntityOwnershipEmpty(t *testing.T) {
 	results := EntityOwnership(nil, model.Options{})
 	assertEmptyResults(t, results)
@@ -122,6 +142,46 @@ func TestMainDev(t *testing.T) {
 	}
 
 	assertFormattedRows(t, FormatMainDev(results, model.Options{}), "entity", 3)
+}
+
+func TestMainDevPicksContributor(t *testing.T) {
+	tests := []struct {
+		name    string
+		rule    string
+		commits []model.Commit
+		want    string
+	}{
+		{
+			name: "tied authors",
+			rule: "with the alphabetically first tied author",
+			commits: []model.Commit{
+				{Author: "Carol", Entity: "foo.go", LocAdded: 5},
+				{Author: "Alice", Entity: "foo.go", LocAdded: 5},
+				{Author: "Bob", Entity: "foo.go", LocAdded: 5},
+			},
+			want: "Alice",
+		},
+		{
+			// The top author comes last: small maps iterate in insertion
+			// order from a random start, so the top author is rarely seen
+			// first, which is the one order that hides a broken comparison.
+			name: "unequal counts",
+			rule: "with the author who added the most lines",
+			commits: []model.Commit{
+				{Author: "Alice", Entity: "foo.go", LocAdded: 2},
+				{Author: "Bob", Entity: "foo.go", LocAdded: 10},
+			},
+			want: "Bob",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			testhelpers.AssertStableOrder(t, tt.rule, []string{tt.want},
+				func() []ContributorResult { return MainDev(tt.commits, model.Options{}) },
+				func(r ContributorResult) string { return r.Contributor })
+		})
+	}
 }
 
 func TestMainDevEmpty(t *testing.T) {

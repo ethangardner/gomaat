@@ -147,10 +147,10 @@ gomaat generate-log [flags]
 
 | Flag                 | Default         | Description                                                                                          |
 |----------------------|-----------------|-------------------------------------------------------------------------------------------------------|
-| `--after`            | _(all history)_ | Only include commits after this date (`YYYY-MM-DD`)                                                 |
-| `--before`           | _(all history)_ | Only include commits before this date (`YYYY-MM-DD`)                                                |
+| `--after`            | _(all history)_ | Only include commits on or after this date (`YYYY-MM-DD`, UTC)                                      |
+| `--before`           | _(all history)_ | Only include commits before this date, not including the day itself (`YYYY-MM-DD`, UTC)             |
 | `--path`             | `.`             | Path to the git repository                                                                          |
-| `--outfile`          | stdout          | Write the log to this file                                                                          |
+| `--outfile`          | stdout          | Write the log to this file. An existing file is replaced only once the whole log has been written, by renaming a temporary file from the same directory, so that directory must be writable |
 | `--exclude`          | _(none)_        | Exclude paths matching this pattern (repeatable, supports globs)                                    |
 | `--exclude-author`   | _(none)_        | Exclude commits by this author name (repeatable, case-sensitive, matches `%aN`; `*` is the only wildcard, so `[bot]` matches literally) |
 | `--ignore-revs-file` | _(none)_        | Drop commits listed in this file (one full SHA per line, same format as `git blame --ignore-revs-file`) |
@@ -186,10 +186,12 @@ gomaat generate-log --ignore-revs-file .git-blame-ignore-revs --outfile logfile.
 
 The log is generated using:
 ```
-git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --no-merges [--after=DATE] [--before=DATE] [-- :(top) :(top,exclude,literal)DIR/ ...]
+git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --no-merges [--max-age=TIMESTAMP] [--min-age=TIMESTAMP] [-- :(top) :(top,exclude,literal)DIR/ ...]
 ```
 
 > **Note:** the log contains only commits reachable from `HEAD`, so check out the branch you want to analyze (usually `main`). Two full clones at the same commit give the same history, whatever other branches they have; a shallow clone has only the commits it fetched. A repository with no commits is an error.
+
+> **Note:** `--after` includes its own day and `--before` doesn't, so `--after 2025-01-01 --before 2025-04-01` covers January 1 through March 31, and the next period can start at `--after 2025-04-01` without counting a commit twice. Days start at midnight UTC, so the same command selects the same commits at any hour and in any time zone. Like git, gomaat compares committer dates, while the log shows author dates in the author's time zone, so a logged date can fall outside the range.
 
 > **Note:** `--all` adds every local branch, remote-tracking branch, and tag. That counts unmerged and abandoned work as history, counts a rebased or cherry-picked commit once per copy, and makes results depend on which refs your clone has. Stashes and git notes are never included, with or without `--all`.
 
@@ -211,7 +213,7 @@ git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --n
 
 ## Global Flags
 
-These flags are available on every analysis subcommand.
+These flags are available on every analysis subcommand. The commands that read a repository directly (`generate-log`, `cloc`, and `rework`) reject `--log`, `--group`, and `--team-map-file`.
 
 | Flag              | Short | Default      | Description                                                 |
 |-------------------|-------|--------------|-------------------------------------------------------------|
@@ -286,7 +288,7 @@ gomaat coupling -l logfile.log [flags]
 
 | Flag                   | Short | Default | Description                                                                        |
 |------------------------|-------|---------|------------------------------------------------------------------------------------|
-| `--min-revs`           | `-n`  | `5`     | Minimum revisions for an entity to be included                                     |
+| `--min-revs`           | `-n`  | `5`     | Minimum average revisions of the two files in a pair (not applied to each file)    |
 | `--min-shared-revs`    | `-m`  | `5`     | Minimum number of shared revisions between a pair                                  |
 | `--min-coupling`       | `-i`  | `30`    | Minimum coupling percentage to report                                              |
 | `--max-coupling`       | `-x`  | `100`   | Maximum coupling percentage to report                                              |
@@ -329,7 +331,11 @@ Aggregate the total coupling for each entity — how many co-change relationship
 gomaat soc -l logfile.log [flags]
 ```
 
-Accepts the same threshold flags as [coupling](#coupling).
+| Flag                   | Short | Default | Description                                                                        |
+|------------------------|-------|---------|------------------------------------------------------------------------------------|
+| `--max-changeset-size` | `-s`  | `30`    | Ignore commits that touch more than this many files (large refactors skew results) |
+
+The other [coupling](#coupling) thresholds don't apply to `soc`, and setting one is an error.
 
 **Output:**
 
@@ -558,13 +564,13 @@ gomaat main-dev-by-revs -l logfile.log
 
 **Output:**
 
-| Column        | Description                    |
-|---------------|--------------------------------|
-| `entity`      | File path                      |
-| `main-dev`    | Author with the most revisions |
-| `added`       | Revisions by main developer    |
-| `total-added` | Total revisions to this entity |
-| `ownership`   | Main developer's share (%)     |
+| Column       | Description                    |
+|--------------|--------------------------------|
+| `entity`     | File path                      |
+| `main-dev`   | Author with the most revisions |
+| `revs`       | Revisions by main developer    |
+| `total-revs` | Total revisions to this entity |
+| `ownership`  | Main developer's share (%)     |
 
 Sorted by `entity` ascending.
 
@@ -742,10 +748,14 @@ gomaat age -l logfile.log [--age-time-now YYYY-MM-DD]
 
 **Output:**
 
-| Column       | Description                    |
-|--------------|--------------------------------|
-| `entity`     | File path                      |
-| `age-months` | Months since last modification |
+| Column       | Description                          |
+|--------------|--------------------------------------|
+| `entity`     | File path                            |
+| `age-months` | Whole months since last modification |
+
+A month counts once it has fully elapsed, as in code-maat: a file changed on January 31 has age `0` on February 1. When the reference month is too short to have the same day, its last day completes the month, so the same file has age `1` on February 28 (February 29 in a leap year).
+
+Changes on or after `--age-time-now` are ignored, as in code-maat, so you see each file's age as it was at the start of that day. A file with no earlier change is left out. Without the flag, today's changes count and only later-dated ones are ignored.
 
 Sorted by `age-months` ascending (youngest first).
 
@@ -825,8 +835,8 @@ gomaat rework [pathspec...] [flags]
 |-------------------|-------|--------------|------------------------------------------------------------------------------------------------------|
 | `--path`          |       | `.`          | Path to the git repository                                                                           |
 | `--rework-window` | `-w`  | `14d`        | How soon after landing a removal counts as rework: `Nd`, `Nw`, or a Go duration such as `36h`        |
-| `--after`         |       | _(none)_     | Only walk commits after this date (YYYY-MM-DD). Lines that already existed are untracked             |
-| `--before`        |       | _(none)_     | Only walk commits before this date (YYYY-MM-DD). Lines are also judged as of this date (default: now) |
+| `--after`         |       | _(none)_     | Only walk commits on or after this date (YYYY-MM-DD, UTC). Lines that already existed are untracked  |
+| `--before`        |       | _(none)_     | Only walk commits before this date, not including the day itself (YYYY-MM-DD, UTC). Lines are also judged as of this date (default: now) |
 | `--exclude`       |       | _(none)_     | Exclude paths matching this pattern (repeatable; same rules as `generate-log --exclude`)             |
 | `pathspec...`     |       | _(all)_      | Limit the walk to these paths (git pathspecs, relative to `--path`; prefix with `:/` for the repo root), e.g. known hotspots |
 
@@ -934,7 +944,7 @@ gomaat cloc [flags]
 
 | Flag        | Default      | Description                                                      |
 |-------------|--------------|------------------------------------------------------------------|
-| `--path`    | `.`          | Directory to analyze                                             |
+| `--path`    | `.`          | Directory to analyze; only tracked files under it are counted    |
 | `--by-file` | `false`      | Show results per file instead of per language                    |
 | `--exclude` | _(none)_     | Exclude paths matching this pattern (repeatable, supports globs) |
 | `--outfile` | stdout       | Write output to this file                                        |
@@ -972,20 +982,26 @@ gomaat cloc
 # Analyze a different repo
 gomaat cloc --path /path/to/project
 
+# Analyze one directory of a repo
+gomaat cloc --path internal/
+
+# Exclude part of that directory; patterns start at the repository root
+gomaat cloc --path internal/ --exclude internal/gen/
+
 # Exclude vendored and generated files
 gomaat cloc --exclude vendor/ --exclude '*.pb.go'
 
 # Per-file breakdown saved to CSV
 gomaat cloc --by-file -o cloc.csv
 
-# Top 10 largest files by code
-gomaat cloc --by-file -r 10
+# Top 10 largest files by code (--by-file sorts by path, so sort on the Code column)
+gomaat cloc --by-file | tail -n +2 | sort -t, -k5 -nr | head -10
 
 # Per-language breakdown as JSON
 gomaat cloc --format json
 ```
 
-The `--exclude` patterns follow the same rules as `generate-log --exclude`: patterns ending in `/` match directory prefixes; all others are matched as globs against both the full path and the base filename.
+The `--exclude` patterns follow the same rules as `generate-log --exclude`: patterns ending in `/` match directory prefixes; all others are matched as globs against both the full path and the base filename. With `--path` set to a subdirectory, patterns and `--by-file` names are still relative to the repository root. Patterns don't reach files inside a nested repository that has no `.gitmodules` entry: exclude its whole directory with a trailing slash (`libs/sub/`), and note that a glob matching the directory itself (`'*.js'` for `three.js`) drops everything in it. On Windows, patterns for `cloc`, `generate-log` and `rework` can use `\` or `/` as the separator. On other systems `\` escapes the next glob character, so use `/` in patterns shared between systems.
 
 ---
 
@@ -1005,8 +1021,9 @@ src/users     => Users
 ^src/shared/  => Shared
 ```
 
-Plain paths are matched as prefixes (`src/orders/` matches `src/orders/Model.java`).
+A plain path matches that file, or every file beneath that directory: `src/orders` (or `src/orders/`) matches `src/orders/Model.java` but not `src/orders-legacy/Model.java`.
 Lines starting with `^` are treated as regular expressions.
+The first matching rule wins, so put narrower rules above broader ones.
 
 ```bash
 gomaat coupling -l logfile.log -g groups.txt

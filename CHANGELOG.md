@@ -12,6 +12,12 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 ### Changed
 
 - **Breaking:** `generate-log` reads only the commits reachable from `HEAD` instead of every ref, so results from every log-based analysis may change. Before, unmerged branches, rebased or cherry-picked copies, stashes, and git notes all counted as history, and two clones at the same commit could give different numbers. Check out the branch you want to analyze, or pass `--all` to include other branches and tags. In a repository with no commits, `generate-log` now fails instead of writing an empty log. ([#149](https://github.com/ethangardner/gomaat/issues/149))
+- **Breaking:** `soc` no longer accepts `--min-revs`, `--min-shared-revs`, `--min-coupling`, or `--max-coupling`. It never used them, so removing them from a script doesn't change its output. `--max-changeset-size` still works.
+- **Breaking:** commands that take no arguments exit with an error when given one, instead of ignoring it. This catches `gomaat revisions -l logfile.log src/api/`, which analyzed the whole log, and an unquoted `--exclude *.pb.go` that the shell expanded to several files. `whoknows` and `rework` still take arguments.
+- **Breaking:** `cloc` and `generate-log` exit with an error when `--log`, `--group`, or `--team-map-file` is set, as `rework` already did, instead of ignoring it.
+- **Breaking:** `cloc` exits with an error when glob `--exclude` patterns leave no files to count, as it already did for directory patterns, instead of printing a zero total. The message now mentions `--exclude`. ([#162](https://github.com/ethangardner/gomaat/issues/162))
+- `cloc` counts only tracked files inside an initialized submodule, as it does everywhere else. Before, it also counted untracked and ignored files there, and skipped tracked files with `.git` in their path, such as `.github/` workflows and `.gitlab-ci.yml`.
+- `cloc --exclude` patterns no longer reach files inside a nested repository that has no `.gitmodules` entry, and `cloc` prints no warning. Exclude its whole directory with a trailing slash (`libs/sub/`) instead. A glob that matches the directory itself (`'*.js'` for `three.js`, or `'libs/*'`) now drops everything in it.
 
 ### Added
 
@@ -23,8 +29,20 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 
 ### Fixed
 
+- `cloc --path <dir>` counts only the tracked files under that directory. Before, it counted the whole repository, so running `cloc` from a subdirectory did too. File names and `--exclude` patterns are still relative to the repository root.
+- `cloc` with a glob `--exclude` (`'*.pb.go'`) no longer drops a file you're keeping when an excluded file has the same contents, which made the counts too low. Inside an initialized submodule, directory patterns had the same problem. ([#162](https://github.com/ethangardner/gomaat/issues/162))
+- On Windows, `cloc --by-file` prints file names with forward slashes (`gen/types.pb.go`, not `gen\types.pb.go`), so they match the names in log-based output, and `cloc --exclude` globs containing `/` (`gen/*.go`) work.
+- On Windows, `*` in a `generate-log --exclude` or `rework --exclude` glob no longer matches across directories, so `gen/*.go` leaves `gen/sub/a.go` in, as on other systems.
+- On Windows, `--exclude` patterns written with backslashes work in `cloc`, `generate-log` and `rework`, including directories (`vendor\`). Before, only `cloc` globs such as `gen\*.go` matched, and other backslash patterns excluded nothing, with no warning.
 - Analyses and `cloc` exit with an error when closing the `--outfile` file fails. Before, they printed a message but exited 0, so a script could go on to use an incomplete file.
 - `gomaat --version` reports the module version for binaries built with `go install github.com/ethangardner/gomaat/cmd/gomaat@latest`. Before, only release binaries had a version and every other build reported `dev`. Builds from a git clone now report a version based on the current commit.
+- A plain path in a `-g` grouping spec matches with a trailing slash. Before, `src/api/ => API` became the pattern `^src/api//` and silently matched no files, so the group was missing from every result. A plain path naming a single file (`src/main.go => Entry`) now matches that file too, instead of only paths beneath it. The first matching rule wins, so a broad rule that used to be ignored, such as `src/ => All`, now takes files from narrower rules listed after it.
+- `generate-log` and `rework` select the same commits for `--after` and `--before` at any time of day and in any time zone. Before, git filled in the current local time, so results near either date changed with the hour. Both dates now mean midnight UTC: `--after` includes its own day and `--before` doesn't, so consecutive periods that share a date don't overlap.
+- `generate-log` exits with an error when `--after` or `--before` isn't a valid `YYYY-MM-DD` date. Before, a typo such as `2023-13-45` gave a wrong or empty log and exited 0. Other formats git accepts, such as `2.weeks`, are now rejected too.
+- `generate-log --outfile` keeps the existing log when `git log` fails, for example because of a wrong `--path`. Before, it emptied the file first, so later analyses ran on an empty log. The new log is written to a temporary file in the same directory and then renamed, so that directory must be writable.
+- `coupling --help` describes `--min-revs` as the minimum average revisions of the two files in a pair, which is how the threshold is applied. Before, it said the minimum applied to each entity.
+- `age` counts whole months elapsed, matching code-maat, instead of calendar-month boundaries crossed. Before, a file changed on January 31 already had age 1 on February 1. Ages can be one month lower than in earlier versions, which may also change the row order and which rows `-r` keeps.
+- `age` ignores changes on or after `--age-time-now`, matching code-maat. Before, a file changed on both sides of that date got age 0 instead of its age at that date, and a file changed only on or after it was listed with age 0; such files are now left out. Without the flag, today's changes still count, but changes dated later than today are ignored.
 
 ## [v1.2.0] - 2026-10-11
 

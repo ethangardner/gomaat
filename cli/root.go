@@ -142,6 +142,10 @@ type couplingFlags struct {
 	verboseResults   bool
 }
 
+// newCouplingCmd builds a subcommand that skips commits over
+// --max-changeset-size. Register any other threshold fn reads in addFlags: a
+// flag registered for an analysis that doesn't read it is silently ignored.
+//
 // T is inferred from fn/format and forwarded to runAnalysis; see its comment
 // for why the type parameter is needed.
 func newCouplingCmd[T any](use, short string, fn func([]model.Commit, model.Options) T, format func(T, model.Options) [][]string, addFlags func(*cobra.Command, *couplingFlags)) *cobra.Command {
@@ -155,6 +159,7 @@ func newCouplingCmd[T any](use, short string, fn func([]model.Commit, model.Opti
 	cmd := &cobra.Command{
 		Use:   use,
 		Short: short,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			opts := model.Options{
 				MinRevs:          cf.minRevs,
@@ -167,10 +172,6 @@ func newCouplingCmd[T any](use, short string, fn func([]model.Commit, model.Opti
 			return runAnalysis(fn, format, opts)
 		},
 	}
-	cmd.Flags().IntVarP(&cf.minRevs, "min-revs", "n", cf.minRevs, "minimum revisions to include entity")
-	cmd.Flags().IntVarP(&cf.minSharedRevs, "min-shared-revs", "m", cf.minSharedRevs, "minimum shared revisions for coupling")
-	cmd.Flags().Float64VarP(&cf.minCoupling, "min-coupling", "i", cf.minCoupling, "minimum coupling percentage")
-	cmd.Flags().Float64VarP(&cf.maxCoupling, "max-coupling", "x", cf.maxCoupling, "maximum coupling percentage")
 	cmd.Flags().IntVarP(&cf.maxChangesetSize, "max-changeset-size", "s", cf.maxChangesetSize, "max modules in changeset for coupling")
 	if addFlags != nil {
 		addFlags(cmd, cf)
@@ -184,6 +185,7 @@ func simpleCmd[T any](use, short string, fn func([]model.Commit, model.Options) 
 	return &cobra.Command{
 		Use:   use,
 		Short: short,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runAnalysis(fn, format, model.Options{})
 		},
@@ -214,6 +216,7 @@ func init() {
 	ageCmd := &cobra.Command{
 		Use:   "age",
 		Short: "Months since last modification per entity",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			now, err := parseDateFlag("--age-time-now", ageTimeNow, time.Now())
 			if err != nil {
@@ -222,7 +225,7 @@ func init() {
 			return runAnalysis(analysis.Age, analysis.FormatAge, model.Options{AgeTimeNow: now})
 		},
 	}
-	ageCmd.Flags().StringVarP(&ageTimeNow, "age-time-now", "d", "", "reference date for age calculation (YYYY-MM-DD, default: today)")
+	ageCmd.Flags().StringVarP(&ageTimeNow, "age-time-now", "d", "", "reference date for age calculation; changes on or after it are ignored (YYYY-MM-DD, default: today, including today's changes)")
 	rootCmd.AddCommand(ageCmd)
 
 	// Knowledge-loss subcommand (needs --former-authors flag)
@@ -230,6 +233,7 @@ func init() {
 	knowledgeLossCmd := &cobra.Command{
 		Use:   "knowledge-loss",
 		Short: "Share of each entity's added lines written by former authors",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if formerFile == "" {
 				return fmt.Errorf("--former-authors is required")
@@ -247,9 +251,13 @@ func init() {
 	// Orphans subcommand (needs --min-lines flag)
 	rootCmd.AddCommand(newOrphansCmd())
 
-	// Coupling subcommand (with verbose flag)
+	// Coupling subcommand (with pairwise thresholds and verbose flag)
 	couplingCmd := newCouplingCmd("coupling", "Detect temporal coupling between modules", analysis.Coupling, analysis.FormatCoupling,
 		func(cmd *cobra.Command, cf *couplingFlags) {
+			cmd.Flags().IntVarP(&cf.minRevs, "min-revs", "n", cf.minRevs, "minimum average revisions of the two files in a pair")
+			cmd.Flags().IntVarP(&cf.minSharedRevs, "min-shared-revs", "m", cf.minSharedRevs, "minimum shared revisions for coupling")
+			cmd.Flags().Float64VarP(&cf.minCoupling, "min-coupling", "i", cf.minCoupling, "minimum coupling percentage")
+			cmd.Flags().Float64VarP(&cf.maxCoupling, "max-coupling", "x", cf.maxCoupling, "maximum coupling percentage")
 			cmd.Flags().BoolVar(&cf.verboseResults, "verbose-results", false, "include extra columns (entity revs, shared revs)")
 		},
 	)
