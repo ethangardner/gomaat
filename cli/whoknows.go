@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ethangardner/gomaat/internal/analysis"
-	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/analysis"
+	"github.com/ethangardner/gomaat/v2/internal/model"
 )
 
 // newWhoKnowsCmd builds the whoknows subcommand. Its one argument is a file,

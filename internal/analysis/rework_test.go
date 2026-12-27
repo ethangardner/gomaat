@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ethangardner/gomaat/internal/gitdiff"
-	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/gitdiff"
+	"github.com/ethangardner/gomaat/v2/internal/model"
 )
 
 var reworkEpoch = time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)

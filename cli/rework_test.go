@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ethangardner/gomaat/internal/gitdiff"
+	"github.com/ethangardner/gomaat/v2/internal/gitdiff"
 )
 
 func TestParseWindow(t *testing.T) {

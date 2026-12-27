@@ -3,7 +3,7 @@ package analysis
 import (
 	"testing"
 
-	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/model"
 )
 
 var simpleCommits = []model.Commit{

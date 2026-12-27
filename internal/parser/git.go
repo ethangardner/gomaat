@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ethangardner/gomaat/internal/loadfile"
-	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/loadfile"
+	"github.com/ethangardner/gomaat/v2/internal/model"
 )
 
 // ParseFile reads a git-format log file and returns all commits.

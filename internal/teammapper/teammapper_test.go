@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ethangardner/gomaat/internal/model"
-	"github.com/ethangardner/gomaat/internal/testhelpers"
+	"github.com/ethangardner/gomaat/v2/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/testhelpers"
 )
 
 func TestLoad(t *testing.T) {

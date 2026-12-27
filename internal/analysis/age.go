@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/model"
 )
 
 type AgeResult struct {

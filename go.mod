@@ -1,4 +1,4 @@
-module github.com/ethangardner/gomaat
+module github.com/ethangardner/gomaat/v2
 
 go 1.27.5
 

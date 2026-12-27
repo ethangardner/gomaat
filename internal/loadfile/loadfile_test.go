@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ethangardner/gomaat/internal/testhelpers"
+	"github.com/ethangardner/gomaat/v2/internal/testhelpers"
 )
 
 func readAll(r io.Reader) (string, error) {

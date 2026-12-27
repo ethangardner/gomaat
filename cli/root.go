@@ -8,12 +8,12 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ethangardner/gomaat/internal/analysis"
-	"github.com/ethangardner/gomaat/internal/grouper"
-	"github.com/ethangardner/gomaat/internal/model"
-	"github.com/ethangardner/gomaat/internal/output"
-	"github.com/ethangardner/gomaat/internal/parser"
-	"github.com/ethangardner/gomaat/internal/teammapper"
+	"github.com/ethangardner/gomaat/v2/internal/analysis"
+	"github.com/ethangardner/gomaat/v2/internal/grouper"
+	"github.com/ethangardner/gomaat/v2/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/output"
+	"github.com/ethangardner/gomaat/v2/internal/parser"
+	"github.com/ethangardner/gomaat/v2/internal/teammapper"
 )
 
 // persistent flag values (shared across all analysis subcommands)

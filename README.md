@@ -99,7 +99,7 @@ Verify any download against `checksums.txt` from the same release.
 **Requirements:** Go 1.27.5 or later, `git` on your `PATH`.
 
 ```bash
-go install github.com/ethangardner/gomaat/cmd/gomaat@latest
+go install github.com/ethangardner/gomaat/v2/cmd/gomaat@latest
 ```
 
 This puts `gomaat` in `$(go env GOPATH)/bin` (or `GOBIN` if you set it), which must be on your `PATH`. To install from a clone instead:

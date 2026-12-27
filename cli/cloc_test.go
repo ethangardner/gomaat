@@ -10,7 +10,7 @@ import (
 
 	"github.com/hhatto/gocloc"
 
-	"github.com/ethangardner/gomaat/internal/testhelpers"
+	"github.com/ethangardner/gomaat/v2/internal/testhelpers"
 )
 
 type fileSpec struct {

@@ -15,8 +15,8 @@ import (
 	"testing/iotest"
 	"time"
 
-	"github.com/ethangardner/gomaat/internal/parser"
-	"github.com/ethangardner/gomaat/internal/testhelpers"
+	"github.com/ethangardner/gomaat/v2/internal/parser"
+	"github.com/ethangardner/gomaat/v2/internal/testhelpers"
 )
 
 // On Windows "\" in an --exclude pattern is a path separator. Elsewhere it's a

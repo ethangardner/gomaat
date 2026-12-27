@@ -10,8 +10,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/ethangardner/gomaat/internal/gitdiff"
-	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/gitdiff"
+	"github.com/ethangardner/gomaat/v2/internal/model"
 )
 
 // minEditSimilarity is the token similarity (Dice coefficient, 0..1) at or
