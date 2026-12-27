@@ -16,7 +16,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 - **Breaking:** commands that take no arguments exit with an error when given one, instead of ignoring it. This catches `gomaat revisions -l logfile.log src/api/`, which analyzed the whole log, and an unquoted `--exclude *.pb.go` that the shell expanded to several files. `whoknows` and `rework` still take arguments.
 - **Breaking:** `cloc` and `generate-log` exit with an error when `--log`, `--group`, or `--team-map-file` is set, as `rework` already did, instead of ignoring it.
 - **Breaking:** `cloc` exits with an error when glob `--exclude` patterns leave no files to count, as it already did for directory patterns, instead of printing a zero total. The message now mentions `--exclude`. ([#162](https://github.com/ethangardner/gomaat/issues/162))
-- `cloc` counts only tracked files inside an initialized submodule, as it does everywhere else. Before, it also counted untracked and ignored files there.
+- `cloc` counts only tracked files inside an initialized submodule, as it does everywhere else. Before, it also counted untracked and ignored files there. Tracked files under a submodule's `.github/` are now counted too. `--exclude` patterns no longer reach files inside a nested repository that has no `.gitmodules` entry: exclude its whole directory with a trailing slash (`libs/sub/`) instead, and note that a glob matching the directory's own name now drops everything in it.
 
 ### Added
 
