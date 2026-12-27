@@ -85,92 +85,6 @@ func TestPathMatchesAnyExclude(t *testing.T) {
 	}
 }
 
-func TestApplyClocExcludesNoOp(t *testing.T) {
-	result := buildResult(fileSpec{"src/main.go", "Go", 50, 5, 3})
-
-	applyClocExcludes(result, nil)
-
-	if len(result.Files) != 1 {
-		t.Errorf("expected 1 file, got %d", len(result.Files))
-	}
-	if result.Total.Code != 50 {
-		t.Errorf("expected total code 50, got %d", result.Total.Code)
-	}
-}
-
-func TestApplyClocExcludesRemovesFile(t *testing.T) {
-	result := buildResult(
-		fileSpec{"src/main.go", "Go", 60, 6, 4},
-		// Counts differ from main.go's, so a total set to the excluded file's
-		// counts can't pass for one with them subtracted.
-		fileSpec{"vendor/lib.go", "Go", 40, 4, 3},
-	)
-
-	applyClocExcludes(result, []string{"vendor/"})
-
-	if _, ok := result.Files["vendor/lib.go"]; ok {
-		t.Error("vendor/lib.go should have been removed from Files")
-	}
-	if _, ok := result.Files["src/main.go"]; !ok {
-		t.Error("src/main.go should still be in Files")
-	}
-
-	lang := result.Languages["Go"]
-	for name, got := range map[string]*gocloc.Language{"Go": lang, "total": result.Total} {
-		if got.Code != 60 || got.Comments != 6 || got.Blanks != 4 {
-			t.Errorf("%s code/comments/blanks: got %d/%d/%d, want 60/6/4", name, got.Code, got.Comments, got.Blanks)
-		}
-	}
-	if len(lang.Files) != 1 || lang.Files[0] != "src/main.go" {
-		t.Errorf("language Files: got %v, want [src/main.go]", lang.Files)
-	}
-
-	if result.Total.Total != 1 {
-		t.Errorf("total file count: got %d, want 1", result.Total.Total)
-	}
-}
-
-func TestApplyClocExcludesAllFilesOfLanguage(t *testing.T) {
-	result := buildResult(
-		fileSpec{"vendor/a.go", "Go", 50, 3, 4},
-		fileSpec{"vendor/b.go", "Go", 30, 1, 2},
-		fileSpec{"config.yaml", "YAML", 30, 0, 2},
-	)
-
-	applyClocExcludes(result, []string{"vendor/"})
-
-	goLang := result.Languages["Go"]
-	if len(goLang.Files) != 0 {
-		t.Errorf("Go files should be empty after excluding vendor/, got %v", goLang.Files)
-	}
-	if goLang.Code != 0 {
-		t.Errorf("Go Code should be 0, got %d", goLang.Code)
-	}
-
-	if result.Total.Code != 30 {
-		t.Errorf("total Code: got %d, want 30", result.Total.Code)
-	}
-	if result.Total.Total != 1 {
-		t.Errorf("total file count: got %d, want 1", result.Total.Total)
-	}
-}
-
-func TestApplyClocExcludesGlob(t *testing.T) {
-	result := buildResult(
-		fileSpec{"src/types.pb.go", "Go", 40, 0, 0},
-		fileSpec{"src/main.go", "Go", 30, 0, 0},
-	)
-
-	applyClocExcludes(result, []string{"*.pb.go"})
-
-	if _, ok := result.Files["src/types.pb.go"]; ok {
-		t.Error("src/types.pb.go should have been excluded by *.pb.go")
-	}
-	if result.Languages["Go"].Code != 30 {
-		t.Errorf("language Code: got %d, want 30", result.Languages["Go"].Code)
-	}
-}
-
 func TestClocLanguageRowsHeader(t *testing.T) {
 	result := buildResult(fileSpec{"main.go", "Go", 10, 0, 0})
 
@@ -300,6 +214,21 @@ func commitFiles(t *testing.T, dir string, files ...string) {
 	commitAll(t, dir, "initial", "")
 }
 
+// addSubmodule commits files to a new repo at path (relative to dir) and
+// registers it as an initialized submodule of the repo in dir. Git uses a repo
+// that's already in place instead of cloning the URL, so nothing is fetched.
+func addSubmodule(t *testing.T, dir, path string, files ...string) {
+	t.Helper()
+	sub := filepath.Join(dir, filepath.FromSlash(path))
+	if err := os.MkdirAll(sub, 0755); err != nil {
+		t.Fatal(err)
+	}
+	initGitRepo(t, sub)
+	commitFiles(t, sub, files...)
+	gitRun(t, dir, nil, "submodule", "add", "https://example.com/sub.git", path)
+	commitAll(t, dir, "add submodule", "")
+}
+
 // By default git ls-files quotes non-ASCII paths ("\303\251.md"), which
 // isn't a file on disk, so cloc skipped it.
 func TestGitTrackedFilesReturnsNonASCIIPaths(t *testing.T) {
@@ -343,7 +272,7 @@ func TestGitTrackedFilesOnlyReturnsTrackedFiles(t *testing.T) {
 	}
 }
 
-func TestGitTrackedFilesExcludesDirViaPathspec(t *testing.T) {
+func TestGitTrackedFilesExcludesDir(t *testing.T) {
 	dir := realTempDir(t)
 	initGitRepo(t, dir)
 
@@ -368,11 +297,86 @@ func TestGitTrackedFilesExcludesDirViaPathspec(t *testing.T) {
 
 	for _, f := range files {
 		if f == vendored {
-			t.Errorf("expected %q to be excluded by git pathspec, but it was returned: %v", vendored, files)
+			t.Errorf("expected %q to be excluded, but it was returned: %v", vendored, files)
 		}
 	}
 	if len(files) != 1 || files[0] != kept {
 		t.Errorf("got %v, want [%s]", files, kept)
+	}
+}
+
+// Excludes and --path have to reach the files inside a submodule, which git
+// lists as a single entry unless it's asked to expand it.
+func TestGitTrackedFilesExpandsSubmodules(t *testing.T) {
+	dir := realTempDir(t)
+	initGitRepo(t, dir)
+	commitFiles(t, dir, "main.go")
+	addSubmodule(t, dir, "libs/sub", "a.go", "gen/types.go", "types.pb.go")
+	addSubmodule(t, filepath.Join(dir, "libs", "sub"), "nested", "gen/n.go", "n.go")
+	commitAll(t, dir, "update submodule", "")
+	writeRepoFile(t, dir, "libs/sub/untracked.go", "package main\n")
+
+	tests := []struct {
+		name, path string
+		excludes   []string
+		want       []string
+	}{
+		{"no excludes", ".", nil, []string{
+			".gitmodules", "libs/sub/.gitmodules", "libs/sub/a.go", "libs/sub/gen/types.go",
+			"libs/sub/nested/gen/n.go", "libs/sub/nested/n.go", "libs/sub/types.pb.go", "main.go",
+		}},
+		{"globs", ".", []string{"*.pb.go", ".gitmodules"}, []string{
+			"libs/sub/a.go", "libs/sub/gen/types.go", "libs/sub/nested/gen/n.go", "libs/sub/nested/n.go", "main.go",
+		}},
+		{"directory in submodule", ".", []string{"libs/sub/gen/"}, []string{
+			".gitmodules", "libs/sub/.gitmodules", "libs/sub/a.go",
+			"libs/sub/nested/gen/n.go", "libs/sub/nested/n.go", "libs/sub/types.pb.go", "main.go",
+		}},
+		{"directory in nested submodule", "libs", []string{"libs/sub/nested/gen/"}, []string{
+			"libs/sub/.gitmodules", "libs/sub/a.go", "libs/sub/gen/types.go", "libs/sub/nested/n.go", "libs/sub/types.pb.go",
+		}},
+		{"whole submodule", ".", []string{"libs/sub/"}, []string{".gitmodules", "main.go"}},
+		{"path inside submodule", "libs/sub/gen", nil, []string{"gen/types.go"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			files, root, err := gitTrackedFiles(filepath.Join(dir, tt.path), tt.excludes)
+			if err != nil {
+				t.Fatalf("gitTrackedFiles: %v", err)
+			}
+			var got []string
+			for _, f := range files {
+				rel, err := filepath.Rel(root, f)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, filepath.ToSlash(rel))
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// git lists a submodule it can't expand as one entry without a trailing slash,
+// which "libs/sub/" doesn't match as a prefix, so only the pathspec given to git
+// excludes it.
+func TestGitTrackedFilesExcludesUnexpandedSubmodule(t *testing.T) {
+	dir := realTempDir(t)
+	initGitRepo(t, dir)
+	writeRepoFile(t, dir, "main.go", "package main\n")
+	gitRun(t, dir, nil, "add", "main.go")
+	// 160000 is the mode git gives submodules; the commit needn't exist.
+	gitRun(t, dir, nil, "update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("1", 40)+",libs/sub")
+
+	files, _, err := gitTrackedFiles(dir, []string{"libs/sub/"})
+	if err != nil {
+		t.Fatalf("gitTrackedFiles: %v", err)
+	}
+	if want := []string{filepath.Join(dir, "main.go")}; !slices.Equal(files, want) {
+		t.Errorf("got %q, want %q", files, want)
 	}
 }
 
@@ -441,34 +445,6 @@ func TestClocIntegration(t *testing.T) {
 	}
 }
 
-func TestClocIntegrationExclude(t *testing.T) {
-	dir := t.TempDir()
-
-	files := map[string]string{
-		"main.go":     "package main\n\nfunc main() {}\n",
-		"types.pb.go": "package main\n\ntype Foo struct{}\n",
-	}
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	result := runClocAnalysis(t, dir)
-	relativizeResult(result, dir)
-	applyClocExcludes(result, []string{"*.pb.go"})
-
-	if _, ok := result.Files["types.pb.go"]; ok {
-		t.Error("types.pb.go should have been excluded")
-	}
-	if _, ok := result.Files["main.go"]; !ok {
-		t.Error("main.go should still be present")
-	}
-	if result.Total.Total != 1 {
-		t.Errorf("total file count: got %d, want 1", result.Total.Total)
-	}
-}
-
 func TestClocJSONFormat(t *testing.T) {
 	resetFlags(t)
 	dir := t.TempDir()
@@ -490,12 +466,35 @@ func TestClocJSONFormat(t *testing.T) {
 }
 
 func TestClocRunENoTrackedFiles(t *testing.T) {
-	resetFlags(t)
-	dir := t.TempDir()
-	initGitRepo(t, dir)
+	tests := []struct {
+		name    string
+		tracked []string
+		flags   map[string]string
+		suffix  string
+	}{
+		{"empty repo", nil, map[string]string{}, ""},
+		{"all excluded by glob", []string{"gen/x.go"}, map[string]string{"exclude": "*.go"}, " after applying --exclude"},
+		{"all excluded by directory", []string{"gen/x.go"}, map[string]string{"exclude": "gen/"}, " after applying --exclude"},
+	}
 
-	err := runCmd(t, newClocCmd(), map[string]string{"path": dir})
-	assertErrContains(t, err, "no git-tracked files found")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resetFlags(t)
+			outFile = filepath.Join(t.TempDir(), "out.csv")
+			dir := t.TempDir()
+			initGitRepo(t, dir)
+			if len(tt.tracked) > 0 {
+				commitFiles(t, dir, tt.tracked...)
+			}
+
+			tt.flags["path"] = dir
+			err := runCmd(t, newClocCmd(), tt.flags)
+			want := "no git-tracked files found in " + dir + tt.suffix
+			if err == nil || err.Error() != want {
+				t.Errorf("got error %v, want %q", err, want)
+			}
+		})
+	}
 }
 
 // goSource returns Go source with exactly the given number of blank, comment
@@ -513,11 +512,12 @@ func TestClocRunERows(t *testing.T) {
 	writeRepoFile(t, dir, "main.go", goSource(1, 2, 3))
 	writeRepoFile(t, dir, "gen/types.pb.go", goSource(10, 20, 30))
 	writeRepoFile(t, dir, "vendor/lib.go", goSource(100, 200, 300))
+	writeRepoFile(t, dir, "config.yaml", "a: 1\n")
 	commitAll(t, dir, "initial", "")
 
 	const (
 		languageHeader = "Language,Files,Blank,Comment,Code\n"
-		withoutGen     = languageHeader + "Go,2,101,202,303\nTOTAL,2,101,202,303\n"
+		withoutGen     = languageHeader + "Go,2,101,202,303\nYAML,1,0,0,1\nTOTAL,3,101,202,304\n"
 	)
 	genDir := filepath.Join(dir, "gen")
 
@@ -529,9 +529,14 @@ func TestClocRunERows(t *testing.T) {
 		{"glob exclude", map[string]string{"path": dir, "exclude": "*.pb.go"}, withoutGen},
 		{"path glob exclude", map[string]string{"path": dir, "exclude": "gen/*.go"}, withoutGen},
 		{
+			"every file of a language excluded",
+			map[string]string{"path": dir, "exclude": "*.go"},
+			languageHeader + "YAML,1,0,0,1\nTOTAL,1,0,0,1\n",
+		},
+		{
 			"directory exclude",
 			map[string]string{"path": dir, "exclude": "vendor/"},
-			languageHeader + "Go,2,11,22,33\nTOTAL,2,11,22,33\n",
+			languageHeader + "Go,2,11,22,33\nYAML,1,0,0,1\nTOTAL,3,11,22,34\n",
 		},
 		{
 			"subdirectory",
@@ -555,6 +560,41 @@ func TestClocRunERows(t *testing.T) {
 			}
 			if got := readOutputFile(t, outFile); got != tt.want {
 				t.Errorf("got:\n%s\nwant:\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+// gocloc counts identical files once, keeping the first, so an excluded file
+// that reaches it can hide an identical file that should be counted.
+func TestClocCountsFileIdenticalToExcludedOne(t *testing.T) {
+	files := []string{"a_gen/x.pb.go", "z.go"}
+	tests := []struct{ name, submodule, exclude, kept string }{
+		{"glob", "", "*.pb.go", "z.go"},
+		{"directory", "", "a_gen/", "z.go"},
+		{"glob in submodule", "sub", "*.pb.go", "sub/z.go"},
+		{"directory in submodule", "sub", "sub/a_gen/", "sub/z.go"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			initGitRepo(t, dir)
+			if tt.submodule == "" {
+				commitFiles(t, dir, files...)
+			} else {
+				addSubmodule(t, dir, tt.submodule, files...)
+			}
+			resetFlags(t)
+			outFile = filepath.Join(t.TempDir(), "out.csv")
+
+			flags := map[string]string{"path": dir, "exclude": tt.exclude, "by-file": "true"}
+			if err := runCmd(t, newClocCmd(), flags); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			want := "File,Language,Blank,Comment,Code\n" + tt.kept + ",Go,0,0,1\n"
+			if got := readOutputFile(t, outFile); got != want {
+				t.Errorf("got:\n%s\nwant:\n%s", got, want)
 			}
 		})
 	}
