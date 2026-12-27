@@ -31,7 +31,7 @@ for fmt in csv json; do
     run "$cmd.$fmt" "$cmd" -l "$log" -f "$fmt"
   done
   run "coupling.$fmt" coupling -l "$log" "${thresholds[@]}" -f "$fmt"
-  run "soc.$fmt" soc -l "$log" "${thresholds[@]}" -f "$fmt"
+  run "soc.$fmt" soc -l "$log" -f "$fmt"
   # A fixed reference date keeps age independent of when the job runs.
   run "age.$fmt" age -l "$log" -d 2026-01-01 -f "$fmt"
   run "knowledge-loss.$fmt" knowledge-loss -l "$log" \

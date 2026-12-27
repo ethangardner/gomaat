@@ -101,7 +101,9 @@ func TestApplyClocExcludesNoOp(t *testing.T) {
 func TestApplyClocExcludesRemovesFile(t *testing.T) {
 	result := buildResult(
 		fileSpec{"src/main.go", "Go", 60, 6, 4},
-		fileSpec{"vendor/lib.go", "Go", 40, 4, 4},
+		// Counts differ from main.go's, so a total set to the excluded file's
+		// counts can't pass for one with them subtracted.
+		fileSpec{"vendor/lib.go", "Go", 40, 4, 3},
 	)
 
 	applyClocExcludes(result, []string{"vendor/"})
@@ -114,22 +116,15 @@ func TestApplyClocExcludesRemovesFile(t *testing.T) {
 	}
 
 	lang := result.Languages["Go"]
-	if lang.Code != 60 {
-		t.Errorf("language Code: got %d, want 60", lang.Code)
-	}
-	if lang.Comments != 6 {
-		t.Errorf("language Comments: got %d, want 6", lang.Comments)
-	}
-	if lang.Blanks != 4 {
-		t.Errorf("language Blanks: got %d, want 4", lang.Blanks)
+	for name, got := range map[string]*gocloc.Language{"Go": lang, "total": result.Total} {
+		if got.Code != 60 || got.Comments != 6 || got.Blanks != 4 {
+			t.Errorf("%s code/comments/blanks: got %d/%d/%d, want 60/6/4", name, got.Code, got.Comments, got.Blanks)
+		}
 	}
 	if len(lang.Files) != 1 || lang.Files[0] != "src/main.go" {
 		t.Errorf("language Files: got %v, want [src/main.go]", lang.Files)
 	}
 
-	if result.Total.Code != 60 {
-		t.Errorf("total Code: got %d, want 60", result.Total.Code)
-	}
 	if result.Total.Total != 1 {
 		t.Errorf("total file count: got %d, want 1", result.Total.Total)
 	}
@@ -513,7 +508,8 @@ func TestClocRunERows(t *testing.T) {
 	dir := t.TempDir()
 	initGitRepo(t, dir)
 	// Each file's counts use a different decimal digit, so a wrong total shows
-	// which file was wrongly counted or dropped.
+	// which file was wrongly counted or dropped. The contents have to differ
+	// anyway: gocloc counts identical files once.
 	writeRepoFile(t, dir, "main.go", goSource(1, 2, 3))
 	writeRepoFile(t, dir, "gen/types.pb.go", goSource(10, 20, 30))
 	writeRepoFile(t, dir, "vendor/lib.go", goSource(100, 200, 300))

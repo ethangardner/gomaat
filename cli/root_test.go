@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -45,6 +46,16 @@ func readOutputFile(t *testing.T, path string) string {
 	return string(data)
 }
 
+// findCmd returns the subcommand registered on rootCmd under name.
+func findCmd(t *testing.T, name string) *cobra.Command {
+	t.Helper()
+	cmd, _, err := rootCmd.Find([]string{name})
+	if err != nil {
+		t.Fatalf("finding %s command: %v", name, err)
+	}
+	return cmd
+}
+
 // runCmd sets each of flags on cmd, then runs it with args. Flags are set in
 // map order, so none may depend on another having been set first.
 func runCmd(t *testing.T, cmd *cobra.Command, flags map[string]string, args ...string) error {
@@ -77,12 +88,18 @@ func readJSONRecords(t *testing.T, path string) []map[string]string {
 	return records
 }
 
-// runOnFixture runs cmd with flags and args against validLogFixture and
-// returns what it wrote to --outfile. Global flags are reset first.
+// runOnFixture is runOnLog against validLogFixture.
 func runOnFixture(t *testing.T, cmd *cobra.Command, flags map[string]string, args ...string) (string, error) {
 	t.Helper()
+	return runOnLog(t, cmd, validLogFixture(t), flags, args...)
+}
+
+// runOnLog runs cmd with flags and args against the log file at logPath and
+// returns what it wrote to --outfile. Global flags are reset first.
+func runOnLog(t *testing.T, cmd *cobra.Command, logPath string, flags map[string]string, args ...string) (string, error) {
+	t.Helper()
 	resetFlags(t)
-	logFile = validLogFixture(t)
+	logFile = logPath
 	outFile = filepath.Join(t.TempDir(), "out")
 	if err := runCmd(t, cmd, flags, args...); err != nil {
 		return "", err
@@ -226,27 +243,101 @@ func TestSimpleCmdRunE(t *testing.T) {
 	}
 }
 
-func TestCouplingCmdRunE(t *testing.T) {
-	resetFlags(t)
-	logFile = testhelpers.WriteTempFile(t, "coupling.log", strings.Join([]string{
-		"--abc123--2024-01-01--Jane Doe",
-		"1\t0\tfoo.go",
-		"1\t0\tbar.go",
-		"",
-	}, "\n"))
-	outFile = filepath.Join(t.TempDir(), "out.csv")
+func TestCouplingCmdsRunE(t *testing.T) {
+	tests := []struct {
+		name         string
+		cmd          string
+		flags        map[string]string
+		wantEntities bool
+	}{
+		{"coupling", "coupling", map[string]string{"min-revs": "1", "min-shared-revs": "1", "min-coupling": "0"}, true},
+		{"coupling drops pairs over max-coupling", "coupling", map[string]string{"min-revs": "1", "min-shared-revs": "1", "min-coupling": "0", "max-coupling": "50"}, false},
+		{"soc", "soc", nil, true},
+		{"soc drops commits over max-changeset-size", "soc", map[string]string{"max-changeset-size": "1"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resetFlags(t)
+			logFile = testhelpers.WriteTempFile(t, "coupling.log", strings.Join([]string{
+				"--abc123--2024-01-01--Jane Doe",
+				"1\t0\tfoo.go",
+				"1\t0\tbar.go",
+				"",
+			}, "\n"))
+			outFile = filepath.Join(t.TempDir(), "out.csv")
 
-	cmd, _, err := rootCmd.Find([]string{"coupling"})
-	if err != nil {
-		t.Fatalf("finding coupling command: %v", err)
+			cmd := findCmd(t, tt.cmd)
+			t.Cleanup(func() {
+				for name := range tt.flags {
+					flag := cmd.Flags().Lookup(name)
+					_ = flag.Value.Set(flag.DefValue)
+				}
+			})
+			if err := runCmd(t, cmd, tt.flags); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			data := readOutputFile(t, outFile)
+			for _, entity := range []string{"foo.go", "bar.go"} {
+				if got := strings.Contains(data, entity); got != tt.wantEntities {
+					t.Errorf("output contains %s = %v, want %v: %q", entity, got, tt.wantEntities, data)
+				}
+			}
+		})
 	}
-	flags := map[string]string{"min-revs": "1", "min-shared-revs": "1", "min-coupling": "0"}
-	if err := runCmd(t, cmd, flags); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+}
+
+// TestThresholdFlagRegistration checks that a command offers only the
+// thresholds its analysis reads, so setting any other one is an error.
+func TestThresholdFlagRegistration(t *testing.T) {
+	thresholds := []string{"min-revs", "min-shared-revs", "min-coupling", "max-coupling", "max-changeset-size"}
+	for name, want := range map[string][]string{
+		"coupling": thresholds,
+		"soc":      {"max-changeset-size"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cmd := findCmd(t, name)
+			for _, flag := range thresholds {
+				if got := cmd.Flags().Lookup(flag) != nil; got != slices.Contains(want, flag) {
+					t.Errorf("--%s registered = %v, want %v", flag, got, !got)
+				}
+			}
+		})
 	}
-	data := readOutputFile(t, outFile)
-	if !strings.Contains(data, "foo.go") || !strings.Contains(data, "bar.go") {
-		t.Errorf("expected coupled entities in output, got: %q", data)
+}
+
+// TestCommandsRejectStrayArgs covers every registered command, so a new one
+// has to set Args or be listed here as taking arguments.
+func TestCommandsRejectStrayArgs(t *testing.T) {
+	takesArgs := []string{"whoknows", "rework", "help"}
+	for _, cmd := range rootCmd.Commands() {
+		if slices.Contains(takesArgs, cmd.Name()) {
+			continue
+		}
+		t.Run(cmd.Name(), func(t *testing.T) {
+			assertErrContains(t, cmd.ValidateArgs([]string{"src/api/"}), `"src/api/"`)
+		})
+	}
+}
+
+func TestRepoCommandsRejectLogOnlyFlags(t *testing.T) {
+	flags := []struct {
+		name  string
+		value *string
+	}{
+		{"--log", &logFile},
+		{"--group", &groupFile},
+		{"--team-map-file", &teamMapFile},
+	}
+	for _, newCmd := range []func() *cobra.Command{newClocCmd, newGenerateLogCmd, newReworkCmd} {
+		for _, flag := range flags {
+			cmd := newCmd()
+			t.Run(cmd.Name()+" "+flag.name, func(t *testing.T) {
+				resetFlags(t)
+				*flag.value = "ignored.txt"
+				err := runCmd(t, cmd, map[string]string{"path": t.TempDir()})
+				assertErrContains(t, err, flag.name+" is not supported by "+cmd.Name())
+			})
+		}
 	}
 }
 

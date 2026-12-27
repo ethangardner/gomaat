@@ -34,8 +34,12 @@ Examples:
   gomaat cloc --path internal/ --exclude internal/gen/
   gomaat cloc --exclude vendor/ --exclude '*.pb.go'
   gomaat cloc --by-file -o results.csv`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := validateOutputFormat(); err != nil {
+				return err
+			}
+			if err := rejectLogOnlyFlags(cmd.Name()); err != nil {
 				return err
 			}
 

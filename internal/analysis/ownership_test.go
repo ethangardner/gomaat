@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/internal/testhelpers"
 )
 
 func TestBusFactor(t *testing.T) {
@@ -127,11 +128,15 @@ func TestFormatBusFactor(t *testing.T) {
 }
 
 func TestKnowledgeLoss(t *testing.T) {
-	former := map[string]struct{}{"Alice": {}, "Ghost": {}}
+	former := map[string]struct{}{"Alice": {}, "Carol": {}, "Ghost": {}}
 	commits := []model.Commit{
 		// solely owned by a former author
 		{Author: "Alice", Entity: "legacy.go", LocAdded: 40},
 		{Author: "Alice", Entity: "legacy.go", LocAdded: 60},
+		// two former authors
+		{Author: "Alice", Entity: "handed-over.go", LocAdded: 30},
+		{Author: "Carol", Entity: "handed-over.go", LocAdded: 20},
+		{Author: "Bob", Entity: "handed-over.go", LocAdded: 50},
 		// mixed ownership
 		{Author: "Alice", Entity: "mixed.go", LocAdded: 25},
 		{Author: "Bob", Entity: "mixed.go", LocAdded: 75},
@@ -144,6 +149,7 @@ func TestKnowledgeLoss(t *testing.T) {
 	got := KnowledgeLoss(commits, model.Options{FormerAuthors: former})
 	want := []KnowledgeLossResult{
 		{Entity: "legacy.go", FormerAdded: 100, TotalAdded: 100, Loss: 100},
+		{Entity: "handed-over.go", FormerAdded: 50, TotalAdded: 100, Loss: 50},
 		{Entity: "mixed.go", FormerAdded: 25, TotalAdded: 100, Loss: 25},
 		{Entity: "fresh.go", FormerAdded: 0, TotalAdded: 10, Loss: 0},
 	}
@@ -160,6 +166,17 @@ func TestKnowledgeLossNoFormerAuthorsInLog(t *testing.T) {
 			t.Errorf("former %v: expected one 0%% result, got %+v", former, results)
 		}
 	}
+}
+
+func TestKnowledgeLossTiesBrokenByEntity(t *testing.T) {
+	commits := []model.Commit{
+		{Author: "Alice", Entity: "zebra.go", LocAdded: 5},
+		{Author: "Alice", Entity: "apple.go", LocAdded: 5},
+	}
+	opts := model.Options{FormerAuthors: map[string]struct{}{"Alice": {}}}
+	testhelpers.AssertStableOrder(t, "by entity", []string{"apple.go", "zebra.go"},
+		func() []KnowledgeLossResult { return KnowledgeLoss(commits, opts) },
+		func(r KnowledgeLossResult) string { return r.Entity })
 }
 
 func TestKnowledgeLossEmpty(t *testing.T) {

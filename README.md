@@ -141,10 +141,10 @@ gomaat generate-log [flags]
 
 | Flag                 | Default         | Description                                                                                          |
 |----------------------|-----------------|-------------------------------------------------------------------------------------------------------|
-| `--after`            | _(all history)_ | Only include commits after this date (`YYYY-MM-DD`)                                                 |
-| `--before`           | _(all history)_ | Only include commits before this date (`YYYY-MM-DD`)                                                |
+| `--after`            | _(all history)_ | Only include commits on or after this date (`YYYY-MM-DD`, UTC)                                      |
+| `--before`           | _(all history)_ | Only include commits before this date, not including the day itself (`YYYY-MM-DD`, UTC)             |
 | `--path`             | `.`             | Path to the git repository                                                                          |
-| `--outfile`          | stdout          | Write the log to this file                                                                          |
+| `--outfile`          | stdout          | Write the log to this file. An existing file is replaced only once the whole log has been written, by renaming a temporary file from the same directory, so that directory must be writable |
 | `--exclude`          | _(none)_        | Exclude paths matching this pattern (repeatable, supports globs)                                    |
 | `--exclude-author`   | _(none)_        | Exclude commits by this author name (repeatable, case-sensitive, matches `%aN`; `*` is the only wildcard, so `[bot]` matches literally) |
 | `--ignore-revs-file` | _(none)_        | Drop commits listed in this file (one full SHA per line, same format as `git blame --ignore-revs-file`) |
@@ -180,10 +180,12 @@ gomaat generate-log --ignore-revs-file .git-blame-ignore-revs --outfile logfile.
 
 The log is generated using:
 ```
-git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --no-merges [--after=DATE] [--before=DATE] [-- :(top) :(top,exclude,literal)DIR/ ...]
+git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --no-merges [--max-age=TIMESTAMP] [--min-age=TIMESTAMP] [-- :(top) :(top,exclude,literal)DIR/ ...]
 ```
 
 > **Note:** the log contains only commits reachable from `HEAD`, so check out the branch you want to analyze (usually `main`). Two full clones at the same commit give the same history, whatever other branches they have; a shallow clone has only the commits it fetched. A repository with no commits is an error.
+
+> **Note:** `--after` includes its own day and `--before` doesn't, so `--after 2025-01-01 --before 2025-04-01` covers January 1 through March 31, and the next period can start at `--after 2025-04-01` without counting a commit twice. Days start at midnight UTC, so the same command selects the same commits at any hour and in any time zone. Like git, gomaat compares committer dates, while the log shows author dates in the author's time zone, so a logged date can fall outside the range.
 
 > **Note:** `--all` adds every local branch, remote-tracking branch, and tag. That counts unmerged and abandoned work as history, counts a rebased or cherry-picked commit once per copy, and makes results depend on which refs your clone has. Stashes and git notes are never included, with or without `--all`.
 
@@ -205,7 +207,7 @@ git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --n
 
 ## Global Flags
 
-These flags are available on every analysis subcommand.
+These flags are available on every analysis subcommand. The commands that read a repository directly (`generate-log`, `cloc`, and `rework`) reject `--log`, `--group`, and `--team-map-file`.
 
 | Flag              | Short | Default      | Description                                                 |
 |-------------------|-------|--------------|-------------------------------------------------------------|
@@ -323,7 +325,11 @@ Aggregate the total coupling for each entity — how many co-change relationship
 gomaat soc -l logfile.log [flags]
 ```
 
-Accepts the same threshold flags as [coupling](#coupling).
+| Flag                   | Short | Default | Description                                                                        |
+|------------------------|-------|---------|------------------------------------------------------------------------------------|
+| `--max-changeset-size` | `-s`  | `30`    | Ignore commits that touch more than this many files (large refactors skew results) |
+
+The other [coupling](#coupling) thresholds don't apply to `soc`, and setting one is an error.
 
 **Output:**
 
@@ -819,8 +825,8 @@ gomaat rework [pathspec...] [flags]
 |-------------------|-------|--------------|------------------------------------------------------------------------------------------------------|
 | `--path`          |       | `.`          | Path to the git repository                                                                           |
 | `--rework-window` | `-w`  | `14d`        | How soon after landing a removal counts as rework: `Nd`, `Nw`, or a Go duration such as `36h`        |
-| `--after`         |       | _(none)_     | Only walk commits after this date (YYYY-MM-DD). Lines that already existed are untracked             |
-| `--before`        |       | _(none)_     | Only walk commits before this date (YYYY-MM-DD). Lines are also judged as of this date (default: now) |
+| `--after`         |       | _(none)_     | Only walk commits on or after this date (YYYY-MM-DD, UTC). Lines that already existed are untracked  |
+| `--before`        |       | _(none)_     | Only walk commits before this date, not including the day itself (YYYY-MM-DD, UTC). Lines are also judged as of this date (default: now) |
 | `--exclude`       |       | _(none)_     | Exclude paths matching this pattern (repeatable; same rules as `generate-log --exclude`)             |
 | `pathspec...`     |       | _(all)_      | Limit the walk to these paths (git pathspecs, relative to `--path`; prefix with `:/` for the repo root), e.g. known hotspots |
 
