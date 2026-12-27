@@ -417,11 +417,12 @@ func TestClocRunERows(t *testing.T) {
 	writeRepoFile(t, dir, "main.go", goSource(1, 2, 3))
 	writeRepoFile(t, dir, "gen/types.pb.go", goSource(10, 20, 30))
 	writeRepoFile(t, dir, "vendor/lib.go", goSource(100, 200, 300))
+	writeRepoFile(t, dir, "config.yaml", "a: 1\n")
 	commitAll(t, dir, "initial", "")
 
 	const (
 		languageHeader = "Language,Files,Blank,Comment,Code\n"
-		withoutGen     = languageHeader + "Go,2,101,202,303\nTOTAL,2,101,202,303\n"
+		withoutGen     = languageHeader + "Go,2,101,202,303\nYAML,1,0,0,1\nTOTAL,3,101,202,304\n"
 	)
 	genDir := filepath.Join(dir, "gen")
 
@@ -433,9 +434,14 @@ func TestClocRunERows(t *testing.T) {
 		{"glob exclude", map[string]string{"path": dir, "exclude": "*.pb.go"}, withoutGen},
 		{"path glob exclude", map[string]string{"path": dir, "exclude": "gen/*.go"}, withoutGen},
 		{
+			"every file of a language excluded",
+			map[string]string{"path": dir, "exclude": "*.go"},
+			languageHeader + "YAML,1,0,0,1\nTOTAL,1,0,0,1\n",
+		},
+		{
 			"directory exclude",
 			map[string]string{"path": dir, "exclude": "vendor/"},
-			languageHeader + "Go,2,11,22,33\nTOTAL,2,11,22,33\n",
+			languageHeader + "Go,2,11,22,33\nYAML,1,0,0,1\nTOTAL,3,11,22,34\n",
 		},
 		{
 			"subdirectory",
