@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"runtime/debug"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -25,13 +26,10 @@ var (
 	outputFormat string
 )
 
-// version is overridden at release build time via -ldflags (see .goreleaser.yml).
-var version = "dev"
-
 var rootCmd = &cobra.Command{
 	Use:     "gomaat",
 	Short:   "Mine and analyze git history",
-	Version: version,
+	Version: resolveVersion(version, debug.ReadBuildInfo),
 	Long: `gomaat mines git version-control history to surface design insights:
 logical coupling, code churn, authorship patterns, code age, and more.
 
