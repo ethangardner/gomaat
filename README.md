@@ -1001,6 +1001,7 @@ src/users     => Users
 
 A plain path matches that file, or every file beneath that directory: `src/orders` (or `src/orders/`) matches `src/orders/Model.java` but not `src/orders-legacy/Model.java`.
 Lines starting with `^` are treated as regular expressions.
+The first matching rule wins, so put narrower rules above broader ones.
 
 ```bash
 gomaat coupling -l logfile.log -g groups.txt

@@ -85,6 +85,30 @@ func TestApplyPlainPath(t *testing.T) {
 	}
 }
 
+func TestApplyFirstMatchingRuleWins(t *testing.T) {
+	const narrow, broad = "src/api => API\n", "src/ => All\n"
+	tests := []struct {
+		name string
+		spec string
+		want string
+	}{
+		{"narrow rule first", narrow + broad, "API"},
+		{"broad rule first", broad + narrow, "All"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			groups, err := load(strings.NewReader(tt.spec))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			result := Apply([]model.Commit{{Entity: "src/api/handler.go"}}, groups)
+			if len(result) != 1 || result[0].Entity != tt.want {
+				t.Errorf("expected 1 commit mapped to %q, got %v", tt.want, result)
+			}
+		})
+	}
+}
+
 func TestApplyRegexPattern(t *testing.T) {
 	spec := "^src/gen/ => Generated\n"
 	groups, _ := load(strings.NewReader(spec))
