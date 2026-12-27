@@ -12,6 +12,7 @@ func newOrphansCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "orphans",
 		Short: "Files added in one large commit and never revised",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runAnalysis(analysis.Orphans, analysis.FormatOrphans, model.Options{MinLines: minLines})
 		},

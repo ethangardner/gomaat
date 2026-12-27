@@ -77,6 +77,29 @@ func TestCouplingMinSharedRevs(t *testing.T) {
 	}
 }
 
+// Each case sets one threshold to exactly the value of the lowest pair,
+// {a.go,c.go} (average revs 2, degree 50), or of every changeset (2 files), so
+// an exclusive comparison would drop it.
+func TestCouplingThresholdsAreInclusive(t *testing.T) {
+	tests := []struct {
+		name string
+		set  func(*model.Options)
+	}{
+		{"MinRevs", func(o *model.Options) { o.MinRevs = 2 }},
+		{"MinCoupling", func(o *model.Options) { o.MinCoupling = 50 }},
+		{"MaxChangesetSize", func(o *model.Options) { o.MaxChangesetSize = 2 }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			opts := looseOpts
+			tt.set(&opts)
+			if results := Coupling(couplingCommits, opts); len(results) != 2 {
+				t.Errorf("expected both pairs to be kept, got %+v", results)
+			}
+		})
+	}
+}
+
 func TestCouplingMaxChangesetSize(t *testing.T) {
 	// All 3 files change in the same commit; with MaxChangesetSize=2 the commit is skipped.
 	commits := []model.Commit{
