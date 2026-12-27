@@ -991,7 +991,7 @@ gomaat cloc --by-file -r 10
 gomaat cloc --format json
 ```
 
-The `--exclude` patterns follow the same rules as `generate-log --exclude`: patterns ending in `/` match directory prefixes; all others are matched as globs against both the full path and the base filename. With `--path` set to a subdirectory, patterns and `--by-file` names are still relative to the repository root. Patterns don't reach files inside a nested repository that has no `.gitmodules` entry: exclude its whole directory with a trailing slash (`libs/sub/`), and note that a glob matching the directory's own name (`'*.js'` for `three.js`) drops everything in it. On Windows, patterns for `cloc`, `generate-log` and `rework` can use `\` or `/` as the separator. On other systems `\` escapes the next glob character, so use `/` in patterns shared between systems.
+The `--exclude` patterns follow the same rules as `generate-log --exclude`: patterns ending in `/` match directory prefixes; all others are matched as globs against both the full path and the base filename. With `--path` set to a subdirectory, patterns and `--by-file` names are still relative to the repository root. Patterns don't reach files inside a nested repository that has no `.gitmodules` entry: exclude its whole directory with a trailing slash (`libs/sub/`), and note that a glob matching the directory itself (`'*.js'` for `three.js`) drops everything in it. On Windows, patterns for `cloc`, `generate-log` and `rework` can use `\` or `/` as the separator. On other systems `\` escapes the next glob character, so use `/` in patterns shared between systems.
 
 ---
 
