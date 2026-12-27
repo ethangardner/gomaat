@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -104,5 +105,35 @@ func TestAgeUsesLatestDate(t *testing.T) {
 	rows := FormatAge(results, opts)
 	if rows[1][1] != "1" {
 		t.Errorf("expected formatted age 1, got %q", rows[1][1])
+	}
+}
+
+func TestAgeReferenceDateCutoff(t *testing.T) {
+	midnight := time.Date(2024, 7, 1, 0, 0, 0, 0, time.UTC)
+	// 08:00 on July 1 here is still June 30 in UTC.
+	eastMorning := time.Date(2024, 7, 1, 8, 0, 0, 0, time.FixedZone("UTC+13", 13*60*60))
+	tests := []struct {
+		name  string
+		now   time.Time
+		dates []string
+		want  []AgeResult
+	}{
+		{"day before counts", midnight, []string{"2024-06-30"}, []AgeResult{{"foo.go", 0}}},
+		{"reference day is ignored", midnight, []string{"2024-07-01"}, []AgeResult{}},
+		{"later change doesn't hide an earlier one", midnight, []string{"2024-08-01", "2024-05-01"}, []AgeResult{{"foo.go", 2}}},
+		{"unparseable date doesn't hide a valid one", midnight, []string{"not-a-date", "2024-05-01"}, []AgeResult{{"foo.go", 2}}},
+		{"today counts once the day has started", eastMorning, []string{"2024-07-01"}, []AgeResult{{"foo.go", 0}}},
+		{"tomorrow is ignored", eastMorning, []string{"2024-07-02"}, []AgeResult{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var commits []model.Commit
+			for _, date := range tt.dates {
+				commits = append(commits, model.Commit{Entity: "foo.go", Date: date})
+			}
+			if got := Age(commits, model.Options{AgeTimeNow: tt.now}); !slices.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

@@ -41,6 +41,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 - `generate-log --outfile` keeps the existing log when `git log` fails, for example because of a wrong `--path`. Before, it emptied the file first, so later analyses ran on an empty log. The new log is written to a temporary file in the same directory and then renamed, so that directory must be writable.
 - `coupling --help` describes `--min-revs` as the minimum average revisions of the two files in a pair, which is how the threshold is applied. Before, it said the minimum applied to each entity.
 - `age` counts whole months elapsed, matching code-maat, instead of calendar-month boundaries crossed. Before, a file changed on January 31 already had age 1 on February 1. Ages can be one month lower than in earlier versions, which may also change the row order and which rows `-r` keeps.
+- `age` ignores changes on or after `--age-time-now`, matching code-maat. Before, a file changed on both sides of that date got age 0 instead of its age at that date, and a file changed only on or after it was listed with age 0; such files are now left out. Without the flag, today's changes still count, but changes dated later than today are ignored.
 
 ## [v1.2.0] - 2026-10-11
 

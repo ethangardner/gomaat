@@ -227,7 +227,7 @@ func init() {
 			return runAnalysis(analysis.Age, analysis.FormatAge, model.Options{AgeTimeNow: now})
 		},
 	}
-	ageCmd.Flags().StringVarP(&ageTimeNow, "age-time-now", "d", "", "reference date for age calculation (YYYY-MM-DD, default: today)")
+	ageCmd.Flags().StringVarP(&ageTimeNow, "age-time-now", "d", "", "reference date for age calculation; changes on or after it are ignored (YYYY-MM-DD, default: today, including today's changes)")
 	rootCmd.AddCommand(ageCmd)
 
 	// Knowledge-loss subcommand (needs --former-authors flag)

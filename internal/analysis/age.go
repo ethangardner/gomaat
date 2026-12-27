@@ -15,30 +15,37 @@ type AgeResult struct {
 	AgeMonths int
 }
 
-// Age calculates whole months elapsed since last modification for each entity.
+// Age calculates whole months elapsed since last modification for each entity,
+// as of opts.AgeTimeNow (default: the current time). Like code-maat, it ignores
+// changes dated on or after that moment, so an entity with no earlier change is
+// left out. A change is dated midnight, so one made today counts by default but
+// one made on an explicit reference date doesn't. Changes with an unparseable
+// date are skipped with a warning on stderr.
 func Age(commits []model.Commit, opts model.Options) []AgeResult {
-	lastDate := map[string]string{}
-	for _, c := range commits {
-		cur, ok := lastDate[c.Entity]
-		if !ok || c.Date > cur {
-			lastDate[c.Entity] = c.Date
-		}
-	}
-
 	now := opts.AgeTimeNow
 	if now.IsZero() {
 		now = time.Now()
 	}
+	// Compare calendar days, not instants: change dates carry no time zone, so
+	// east of UTC an instant comparison would drop today's changes until the
+	// UTC day catches up.
+	lastDay := now.Add(-time.Nanosecond).Format(time.DateOnly)
 
-	results := make([]AgeResult, 0, len(lastDate))
-	for entity, dateStr := range lastDate {
-		t, err := time.Parse("2006-01-02", dateStr)
+	lastDate := map[string]time.Time{}
+	for _, c := range commits {
+		t, err := time.Parse(time.DateOnly, c.Date)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "warning: skipping %q: unparseable date %q\n", entity, dateStr)
+			fmt.Fprintf(os.Stderr, "warning: skipping %q: unparseable date %q\n", c.Entity, c.Date)
 			continue
 		}
-		months := monthsBetween(t, now)
-		results = append(results, AgeResult{entity, months})
+		if c.Date <= lastDay && t.After(lastDate[c.Entity]) {
+			lastDate[c.Entity] = t
+		}
+	}
+
+	results := make([]AgeResult, 0, len(lastDate))
+	for entity, t := range lastDate {
+		results = append(results, AgeResult{entity, monthsBetween(t, now)})
 	}
 	slices.SortFunc(results, func(a, b AgeResult) int {
 		return cmp.Or(cmp.Compare(a.AgeMonths, b.AgeMonths), cmp.Compare(a.Entity, b.Entity))
