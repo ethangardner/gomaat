@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +16,10 @@ import (
 
 	"github.com/ethangardner/gomaat/internal/parser"
 )
+
+// On Windows "\" in an --exclude pattern is a path separator. Elsewhere it's a
+// glob escape and a legal file name character, so it must be left alone.
+const backslashSeparates = runtime.GOOS == "windows"
 
 func TestMatchesExcludePattern(t *testing.T) {
 	tests := []struct {
@@ -33,6 +38,10 @@ func TestMatchesExcludePattern(t *testing.T) {
 		{"src/generated/deep/types.pb.go", "src/generated/*.pb.go", false},
 		{"go.sum", "go.sum", true},
 		{"go.mod", "go.sum", false},
+		{"vendor/foo.go", `vendor\`, backslashSeparates},
+		{"src/generated/types.pb.go", `src\generated\*.pb.go`, backslashSeparates},
+		{"src/generated/deep/types.pb.go", `src\generated\*.pb.go`, false},
+		{"src/*.go", `src/\*.go`, !backslashSeparates},
 	}
 
 	for _, tt := range tests {
@@ -44,6 +53,11 @@ func TestMatchesExcludePattern(t *testing.T) {
 }
 
 func TestBuildPathspecArgs(t *testing.T) {
+	var backslashDirArgs []string
+	if backslashSeparates {
+		backslashDirArgs = []string{"--", ":(top)", ":(top,exclude,literal)src/gen/"}
+	}
+
 	tests := []struct {
 		name     string
 		includes []string
@@ -66,6 +80,7 @@ func TestBuildPathspecArgs(t *testing.T) {
 			[]string{"vendor/", "*.pb.go"},
 			[]string{"--", ":(top)", ":(top,exclude,literal)vendor/"},
 		},
+		{"backslash dir pattern", nil, []string{`src\gen\`}, backslashDirArgs},
 		{"includes only", []string{"src/a.go"}, nil, []string{"--", "src/a.go"}},
 		{"includes with only glob excludes", []string{"src/"}, []string{"*.pb.go"}, []string{"--", "src/"}},
 		{

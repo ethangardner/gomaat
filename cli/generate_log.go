@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -193,7 +194,8 @@ func isFullHash(s string) bool {
 
 // buildPathspecArgs builds the trailing "-- <pathspec>..." git arguments:
 // includes limit the command to those paths, and directory excludes (those
-// ending in "/") become literal exclude pathspecs. Glob excludes are left to
+// ending in "/", or "\" on Windows) become literal exclude pathspecs, with
+// forward slashes like the paths git stores. Glob excludes are left to
 // matchesExcludePattern, since git's glob semantics differ from ours. With
 // excludes but no includes, the whole repo stands in so git has something to
 // subtract from. Returns nil when there's nothing to restrict.
@@ -206,6 +208,7 @@ func isFullHash(s string) bool {
 func buildPathspecArgs(includes, excludes []string) []string {
 	var dirExcludes []string
 	for _, pattern := range excludes {
+		pattern = filepath.ToSlash(pattern)
 		if strings.HasSuffix(pattern, "/") {
 			dirExcludes = append(dirExcludes, ":(top,exclude,literal)"+pattern)
 		}
@@ -297,8 +300,10 @@ func numstatLineMatchesExclude(line string, excludes []string) bool {
 // in "/", otherwise a glob tried against the whole name and its last element.
 // It uses path rather than filepath because on Windows filepath.Match doesn't
 // treat "/" as a separator, so "gen/*.go" would also match "gen/sub/a.go".
-// A malformed glob matches nothing.
+// On Windows a backslash in pattern counts as "/", so it can't escape a glob
+// character there. A malformed glob matches nothing.
 func matchesExcludePattern(name, pattern string) bool {
+	pattern = filepath.ToSlash(pattern)
 	if strings.HasSuffix(pattern, "/") {
 		return strings.HasPrefix(name, pattern)
 	}
