@@ -31,7 +31,7 @@ for fmt in csv json; do
     run "$cmd.$fmt" "$cmd" -l "$log" -f "$fmt"
   done
   run "coupling.$fmt" coupling -l "$log" "${thresholds[@]}" -f "$fmt"
-  run "soc.$fmt" soc -l "$log" "${thresholds[@]}" -f "$fmt"
+  run "soc.$fmt" soc -l "$log" -f "$fmt"
   # A fixed reference date keeps age independent of when the job runs.
   run "age.$fmt" age -l "$log" -d 2026-01-01 -f "$fmt"
   run "knowledge-loss.$fmt" knowledge-loss -l "$log" \
@@ -50,5 +50,7 @@ run team-fragmentation.csv fragmentation -l "$log" -p "$fixtures/teams.csv"
 # --before, so pin it to the day of the repo's last commit instead of now.
 run generate-log.log generate-log --path "$repo"
 run cloc.csv cloc --path "$repo"
+# A subdirectory catches --path scoping changes that a root run can't show.
+run cloc-subdir.csv cloc --path "$repo/internal"
 run cloc-by-file.csv cloc --path "$repo" --by-file
 run rework.csv rework --path "$repo" --before "$(git -C "$repo" log -1 --format=%cs)"
