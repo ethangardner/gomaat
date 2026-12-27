@@ -85,92 +85,6 @@ func TestPathMatchesAnyExclude(t *testing.T) {
 	}
 }
 
-func TestApplyClocExcludesNoOp(t *testing.T) {
-	result := buildResult(fileSpec{"src/main.go", "Go", 50, 5, 3})
-
-	applyClocExcludes(result, nil)
-
-	if len(result.Files) != 1 {
-		t.Errorf("expected 1 file, got %d", len(result.Files))
-	}
-	if result.Total.Code != 50 {
-		t.Errorf("expected total code 50, got %d", result.Total.Code)
-	}
-}
-
-func TestApplyClocExcludesRemovesFile(t *testing.T) {
-	result := buildResult(
-		fileSpec{"src/main.go", "Go", 60, 6, 4},
-		// Counts differ from main.go's, so a total set to the excluded file's
-		// counts can't pass for one with them subtracted.
-		fileSpec{"vendor/lib.go", "Go", 40, 4, 3},
-	)
-
-	applyClocExcludes(result, []string{"vendor/"})
-
-	if _, ok := result.Files["vendor/lib.go"]; ok {
-		t.Error("vendor/lib.go should have been removed from Files")
-	}
-	if _, ok := result.Files["src/main.go"]; !ok {
-		t.Error("src/main.go should still be in Files")
-	}
-
-	lang := result.Languages["Go"]
-	for name, got := range map[string]*gocloc.Language{"Go": lang, "total": result.Total} {
-		if got.Code != 60 || got.Comments != 6 || got.Blanks != 4 {
-			t.Errorf("%s code/comments/blanks: got %d/%d/%d, want 60/6/4", name, got.Code, got.Comments, got.Blanks)
-		}
-	}
-	if len(lang.Files) != 1 || lang.Files[0] != "src/main.go" {
-		t.Errorf("language Files: got %v, want [src/main.go]", lang.Files)
-	}
-
-	if result.Total.Total != 1 {
-		t.Errorf("total file count: got %d, want 1", result.Total.Total)
-	}
-}
-
-func TestApplyClocExcludesAllFilesOfLanguage(t *testing.T) {
-	result := buildResult(
-		fileSpec{"vendor/a.go", "Go", 50, 3, 4},
-		fileSpec{"vendor/b.go", "Go", 30, 1, 2},
-		fileSpec{"config.yaml", "YAML", 30, 0, 2},
-	)
-
-	applyClocExcludes(result, []string{"vendor/"})
-
-	goLang := result.Languages["Go"]
-	if len(goLang.Files) != 0 {
-		t.Errorf("Go files should be empty after excluding vendor/, got %v", goLang.Files)
-	}
-	if goLang.Code != 0 {
-		t.Errorf("Go Code should be 0, got %d", goLang.Code)
-	}
-
-	if result.Total.Code != 30 {
-		t.Errorf("total Code: got %d, want 30", result.Total.Code)
-	}
-	if result.Total.Total != 1 {
-		t.Errorf("total file count: got %d, want 1", result.Total.Total)
-	}
-}
-
-func TestApplyClocExcludesGlob(t *testing.T) {
-	result := buildResult(
-		fileSpec{"src/types.pb.go", "Go", 40, 0, 0},
-		fileSpec{"src/main.go", "Go", 30, 0, 0},
-	)
-
-	applyClocExcludes(result, []string{"*.pb.go"})
-
-	if _, ok := result.Files["src/types.pb.go"]; ok {
-		t.Error("src/types.pb.go should have been excluded by *.pb.go")
-	}
-	if result.Languages["Go"].Code != 30 {
-		t.Errorf("language Code: got %d, want 30", result.Languages["Go"].Code)
-	}
-}
-
 func TestClocLanguageRowsHeader(t *testing.T) {
 	result := buildResult(fileSpec{"main.go", "Go", 10, 0, 0})
 
@@ -441,34 +355,6 @@ func TestClocIntegration(t *testing.T) {
 	}
 }
 
-func TestClocIntegrationExclude(t *testing.T) {
-	dir := t.TempDir()
-
-	files := map[string]string{
-		"main.go":     "package main\n\nfunc main() {}\n",
-		"types.pb.go": "package main\n\ntype Foo struct{}\n",
-	}
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	result := runClocAnalysis(t, dir)
-	relativizeResult(result, dir)
-	applyClocExcludes(result, []string{"*.pb.go"})
-
-	if _, ok := result.Files["types.pb.go"]; ok {
-		t.Error("types.pb.go should have been excluded")
-	}
-	if _, ok := result.Files["main.go"]; !ok {
-		t.Error("main.go should still be present")
-	}
-	if result.Total.Total != 1 {
-		t.Errorf("total file count: got %d, want 1", result.Total.Total)
-	}
-}
-
 func TestClocJSONFormat(t *testing.T) {
 	resetFlags(t)
 	dir := t.TempDir()
@@ -490,12 +376,30 @@ func TestClocJSONFormat(t *testing.T) {
 }
 
 func TestClocRunENoTrackedFiles(t *testing.T) {
-	resetFlags(t)
-	dir := t.TempDir()
-	initGitRepo(t, dir)
+	tests := []struct {
+		name    string
+		tracked []string
+		exclude string
+	}{
+		{"empty repo", nil, "vendor/"},
+		{"all excluded by glob", []string{"gen/x.go"}, "*.go"},
+		{"all excluded by directory", []string{"gen/x.go"}, "gen/"},
+	}
 
-	err := runCmd(t, newClocCmd(), map[string]string{"path": dir})
-	assertErrContains(t, err, "no git-tracked files found")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resetFlags(t)
+			outFile = filepath.Join(t.TempDir(), "out.csv")
+			dir := t.TempDir()
+			initGitRepo(t, dir)
+			if len(tt.tracked) > 0 {
+				commitFiles(t, dir, tt.tracked...)
+			}
+
+			err := runCmd(t, newClocCmd(), map[string]string{"path": dir, "exclude": tt.exclude})
+			assertErrContains(t, err, "no git-tracked files found")
+		})
+	}
 }
 
 // goSource returns Go source with exactly the given number of blank, comment
@@ -555,6 +459,29 @@ func TestClocRunERows(t *testing.T) {
 			}
 			if got := readOutputFile(t, outFile); got != tt.want {
 				t.Errorf("got:\n%s\nwant:\n%s", got, tt.want)
+			}
+		})
+	}
+}
+
+// gocloc counts identical files once, keeping the first, so an excluded file
+// that reaches it can hide an identical file that should be counted.
+func TestClocCountsFileIdenticalToExcludedOne(t *testing.T) {
+	for _, exclude := range []string{"*.pb.go", "a_gen/"} {
+		t.Run(exclude, func(t *testing.T) {
+			dir := t.TempDir()
+			initGitRepo(t, dir)
+			commitFiles(t, dir, "a_gen/x.pb.go", "z.go")
+			resetFlags(t)
+			outFile = filepath.Join(t.TempDir(), "out.csv")
+
+			flags := map[string]string{"path": dir, "exclude": exclude, "by-file": "true"}
+			if err := runCmd(t, newClocCmd(), flags); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			want := "File,Language,Blank,Comment,Code\nz.go,Go,0,0,1\n"
+			if got := readOutputFile(t, outFile); got != want {
+				t.Errorf("got:\n%s\nwant:\n%s", got, want)
 			}
 		})
 	}

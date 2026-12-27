@@ -58,10 +58,6 @@ Examples:
 
 			relativizeResult(result, repoRoot)
 
-			if len(excludes) > 0 {
-				applyClocExcludes(result, excludes)
-			}
-
 			var rows [][]string
 			if byFile {
 				rows = clocFileRows(result)
@@ -80,10 +76,10 @@ Examples:
 	return cmd
 }
 
-// gitTrackedFiles returns the absolute paths of the tracked files under path,
-// and the root of the repository containing it. Directory excludes match paths
-// from the repository root, not from path. It fails if path isn't an existing
-// directory in a git repository.
+// gitTrackedFiles returns the absolute paths of the tracked files under path
+// that match none of excludes, and the root of the repository containing it.
+// Excludes match paths from the repository root, not from path. It fails if
+// path isn't an existing directory in a git repository.
 func gitTrackedFiles(path string, excludes []string) ([]string, string, error) {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
@@ -114,9 +110,11 @@ func gitTrackedFiles(path string, excludes []string) ([]string, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("git ls-files failed: %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
+	// Excludes must be applied before gocloc sees the files: it counts identical
+	// files once, so an excluded file could hide an identical one that's kept.
 	var files []string
 	for name := range strings.SplitSeq(string(out), "\x00") {
-		if name != "" {
+		if name != "" && !pathMatchesAnyExclude(name, excludes) {
 			files = append(files, filepath.Join(repoRoot, name))
 		}
 	}
@@ -126,7 +124,6 @@ func gitTrackedFiles(path string, excludes []string) ([]string, string, error) {
 // relativizeResult rewrites all file paths in result to be relative to root,
 // with forward slashes on every OS, like the paths git prints. A path that
 // can't be made relative to root is left as it is.
-// This must be called before applyClocExcludes so patterns like "vendor/" match.
 func relativizeResult(result *gocloc.Result, root string) {
 	relPath := func(name string) string {
 		rel, err := filepath.Rel(root, name)
@@ -149,33 +146,6 @@ func relativizeResult(result *gocloc.Result, root string) {
 		for i, f := range lang.Files {
 			lang.Files[i] = relPath(f)
 		}
-	}
-}
-
-func applyClocExcludes(result *gocloc.Result, excludes []string) {
-	for filePath, f := range result.Files {
-		if !pathMatchesAnyExclude(filePath, excludes) {
-			continue
-		}
-		lang := result.Languages[f.Lang]
-		lang.Code -= f.Code
-		lang.Blanks -= f.Blanks
-		lang.Comments -= f.Comments
-		result.Total.Code -= f.Code
-		result.Total.Blanks -= f.Blanks
-		result.Total.Comments -= f.Comments
-		result.Total.Total--
-		delete(result.Files, filePath)
-	}
-
-	for _, lang := range result.Languages {
-		kept := lang.Files[:0]
-		for _, f := range lang.Files {
-			if !pathMatchesAnyExclude(f, excludes) {
-				kept = append(kept, f)
-			}
-		}
-		lang.Files = kept
 	}
 }
 
