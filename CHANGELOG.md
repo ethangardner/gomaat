@@ -16,6 +16,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 - **Breaking:** commands that take no arguments exit with an error when given one, instead of ignoring it. This catches `gomaat revisions -l logfile.log src/api/`, which analyzed the whole log, and an unquoted `--exclude *.pb.go` that the shell expanded to several files. `whoknows` and `rework` still take arguments.
 - **Breaking:** `cloc` and `generate-log` exit with an error when `--log`, `--group`, or `--team-map-file` is set, as `rework` already did, instead of ignoring it.
 - **Breaking:** `cloc` exits with an error when glob `--exclude` patterns leave no files to count, as it already did for directory patterns, instead of printing a zero total. The message now mentions `--exclude`. ([#162](https://github.com/ethangardner/gomaat/issues/162))
+- `cloc` counts only tracked files inside an initialized submodule, as it does everywhere else. Before, it also counted untracked and ignored files there.
 
 ### Added
 
@@ -28,7 +29,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 ### Fixed
 
 - `cloc --path <dir>` counts only the tracked files under that directory. Before, it counted the whole repository, so running `cloc` from a subdirectory did too. File names and `--exclude` patterns are still relative to the repository root.
-- `cloc` with a glob `--exclude` (`'*.pb.go'`) no longer drops a file you're keeping when an excluded file has the same contents, which made the counts too low. ([#162](https://github.com/ethangardner/gomaat/issues/162))
+- `cloc` with a glob `--exclude` (`'*.pb.go'`) no longer drops a file you're keeping when an excluded file has the same contents, which made the counts too low. Inside an initialized submodule, directory patterns had the same problem. ([#162](https://github.com/ethangardner/gomaat/issues/162))
 - On Windows, `cloc --by-file` prints file names with forward slashes (`gen/types.pb.go`, not `gen\types.pb.go`), so they match the names in log-based output, and `cloc --exclude` globs containing `/` (`gen/*.go`) work.
 - On Windows, `*` in a `generate-log --exclude` or `rework --exclude` glob no longer matches across directories, so `gen/*.go` leaves `gen/sub/a.go` in, as on other systems.
 - On Windows, `--exclude` patterns written with backslashes work in `cloc`, `generate-log` and `rework`, including directories (`vendor\`). Before, only `cloc` globs such as `gen\*.go` matched, and other backslash patterns excluded nothing, with no warning.

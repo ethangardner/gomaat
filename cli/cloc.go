@@ -106,11 +106,15 @@ func gitTrackedFiles(path string, excludes []string) ([]string, string, error) {
 	// Running in absPath makes "." limit the listing to it; --full-name still
 	// prints paths from the repository root.
 	//
-	// Directory excludes go to git as well as to the filter below because only
-	// git matches "libs/sub/" to a submodule, which it lists as "libs/sub"; left
-	// in, gocloc would count the files inside. Speed is a smaller reason: with
-	// 120,000 of 132,000 files excluded, cloc took 687 ms instead of 724 ms.
-	lsArgs := append([]string{"-C", absPath, "ls-files", "-z", "--full-name"}, buildPathspecArgs([]string{"."}, excludes)...)
+	// --recurse-submodules lists the files inside each initialized submodule.
+	// Without it git lists only the submodule's directory, which gocloc would
+	// walk, counting files that excludes should have dropped.
+	//
+	// Directory excludes go to git as well as to the filter below because git
+	// lists a submodule it can't expand as "libs/sub", which the filter doesn't
+	// match to "libs/sub/". That happens when it isn't initialized or has no
+	// .gitmodules entry. It also saves a little time when most files are excluded.
+	lsArgs := append([]string{"-C", absPath, "ls-files", "-z", "--full-name", "--recurse-submodules"}, buildPathspecArgs([]string{"."}, excludes)...)
 	cmd := exec.Command("git", lsArgs...)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr

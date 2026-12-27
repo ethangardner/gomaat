@@ -214,6 +214,21 @@ func commitFiles(t *testing.T, dir string, files ...string) {
 	commitAll(t, dir, "initial", "")
 }
 
+// addSubmodule commits files to a new repo at path (relative to dir) and
+// registers it as an initialized submodule of the repo in dir. Git uses a repo
+// that's already in place instead of cloning the URL, so nothing is fetched.
+func addSubmodule(t *testing.T, dir, path string, files ...string) {
+	t.Helper()
+	sub := filepath.Join(dir, filepath.FromSlash(path))
+	if err := os.MkdirAll(sub, 0755); err != nil {
+		t.Fatal(err)
+	}
+	initGitRepo(t, sub)
+	commitFiles(t, sub, files...)
+	gitRun(t, dir, nil, "submodule", "add", "https://example.com/sub.git", path)
+	commitAll(t, dir, "add submodule", "")
+}
+
 // By default git ls-files quotes non-ASCII paths ("\303\251.md"), which
 // isn't a file on disk, so cloc skipped it.
 func TestGitTrackedFilesReturnsNonASCIIPaths(t *testing.T) {
@@ -290,9 +305,65 @@ func TestGitTrackedFilesExcludesDir(t *testing.T) {
 	}
 }
 
-// git lists a submodule as one entry without a trailing slash, which "libs/sub/"
-// doesn't match as a prefix, so only the pathspec given to git excludes it.
-func TestGitTrackedFilesExcludesSubmodule(t *testing.T) {
+// Excludes and --path have to reach the files inside a submodule, which git
+// lists as a single entry unless it's asked to expand it.
+func TestGitTrackedFilesExpandsSubmodules(t *testing.T) {
+	dir := realTempDir(t)
+	initGitRepo(t, dir)
+	commitFiles(t, dir, "main.go")
+	addSubmodule(t, dir, "libs/sub", "a.go", "gen/types.go", "types.pb.go")
+	addSubmodule(t, filepath.Join(dir, "libs", "sub"), "nested", "gen/n.go", "n.go")
+	commitAll(t, dir, "update submodule", "")
+	writeRepoFile(t, dir, "libs/sub/untracked.go", "package main\n")
+
+	tests := []struct {
+		name, path string
+		excludes   []string
+		want       []string
+	}{
+		{"no excludes", ".", nil, []string{
+			".gitmodules", "libs/sub/.gitmodules", "libs/sub/a.go", "libs/sub/gen/types.go",
+			"libs/sub/nested/gen/n.go", "libs/sub/nested/n.go", "libs/sub/types.pb.go", "main.go",
+		}},
+		{"globs", ".", []string{"*.pb.go", ".gitmodules"}, []string{
+			"libs/sub/a.go", "libs/sub/gen/types.go", "libs/sub/nested/gen/n.go", "libs/sub/nested/n.go", "main.go",
+		}},
+		{"directory in submodule", ".", []string{"libs/sub/gen/"}, []string{
+			".gitmodules", "libs/sub/.gitmodules", "libs/sub/a.go",
+			"libs/sub/nested/gen/n.go", "libs/sub/nested/n.go", "libs/sub/types.pb.go", "main.go",
+		}},
+		{"directory in nested submodule", "libs", []string{"libs/sub/nested/gen/"}, []string{
+			"libs/sub/.gitmodules", "libs/sub/a.go", "libs/sub/gen/types.go", "libs/sub/nested/n.go", "libs/sub/types.pb.go",
+		}},
+		{"whole submodule", ".", []string{"libs/sub/"}, []string{".gitmodules", "main.go"}},
+		{"path inside submodule", "libs/sub/gen", nil, []string{"gen/types.go"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			files, root, err := gitTrackedFiles(filepath.Join(dir, tt.path), tt.excludes)
+			if err != nil {
+				t.Fatalf("gitTrackedFiles: %v", err)
+			}
+			var got []string
+			for _, f := range files {
+				rel, err := filepath.Rel(root, f)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, filepath.ToSlash(rel))
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// git lists a submodule it can't expand as one entry without a trailing slash,
+// which "libs/sub/" doesn't match as a prefix, so only the pathspec given to git
+// excludes it.
+func TestGitTrackedFilesExcludesUnexpandedSubmodule(t *testing.T) {
 	dir := realTempDir(t)
 	initGitRepo(t, dir)
 	writeRepoFile(t, dir, "main.go", "package main\n")
@@ -497,19 +568,31 @@ func TestClocRunERows(t *testing.T) {
 // gocloc counts identical files once, keeping the first, so an excluded file
 // that reaches it can hide an identical file that should be counted.
 func TestClocCountsFileIdenticalToExcludedOne(t *testing.T) {
-	for _, exclude := range []string{"*.pb.go", "a_gen/"} {
-		t.Run(exclude, func(t *testing.T) {
+	files := []string{"a_gen/x.pb.go", "z.go"}
+	tests := []struct{ name, submodule, exclude, kept string }{
+		{"glob", "", "*.pb.go", "z.go"},
+		{"directory", "", "a_gen/", "z.go"},
+		{"glob in submodule", "sub", "*.pb.go", "sub/z.go"},
+		{"directory in submodule", "sub", "sub/a_gen/", "sub/z.go"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
 			initGitRepo(t, dir)
-			commitFiles(t, dir, "a_gen/x.pb.go", "z.go")
+			if tt.submodule == "" {
+				commitFiles(t, dir, files...)
+			} else {
+				addSubmodule(t, dir, tt.submodule, files...)
+			}
 			resetFlags(t)
 			outFile = filepath.Join(t.TempDir(), "out.csv")
 
-			flags := map[string]string{"path": dir, "exclude": exclude, "by-file": "true"}
+			flags := map[string]string{"path": dir, "exclude": tt.exclude, "by-file": "true"}
 			if err := runCmd(t, newClocCmd(), flags); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			want := "File,Language,Blank,Comment,Code\nz.go,Go,0,0,1\n"
+			want := "File,Language,Blank,Comment,Code\n" + tt.kept + ",Go,0,0,1\n"
 			if got := readOutputFile(t, outFile); got != want {
 				t.Errorf("got:\n%s\nwant:\n%s", got, want)
 			}
