@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -17,6 +18,17 @@ func TestMonthsBetween(t *testing.T) {
 		{"2024-01-01", "2025-01-01", 12},
 		{"2024-01-01", "2024-01-31", 0}, // same month
 		{"2024-06-01", "2024-01-01", 0}, // future from → clamp to 0
+		{"2024-01-31", "2024-02-01", 0}, // boundary crossed, no month elapsed
+		{"2024-01-15", "2024-02-14", 0}, // one day short
+		{"2024-01-15", "2024-02-15", 1},
+		{"2023-12-31", "2024-04-06", 3},  // from code-maat's own tests
+		{"2024-01-31", "2024-02-28", 0},  // leap year: the 28th isn't month end
+		{"2024-01-31", "2024-02-29", 1},  // month end stands in for the missing 31st
+		{"2023-01-31", "2023-02-28", 1},  // same, non-leap
+		{"2024-02-29", "2025-02-28", 12}, // leap day to month end a year later
+		{"2024-03-31", "2024-04-30", 1},
+		{"2024-01-30", "2024-03-29", 1}, // short of the 30th in a 31-day month
+		{"2023-11-30", "2024-12-31", 13},
 	}
 	for _, tt := range tests {
 		from, _ := time.Parse("2006-01-02", tt.from)
@@ -93,5 +105,36 @@ func TestAgeUsesLatestDate(t *testing.T) {
 	rows := FormatAge(results, opts)
 	if rows[1][1] != "1" {
 		t.Errorf("expected formatted age 1, got %q", rows[1][1])
+	}
+}
+
+func TestAgeReferenceDateCutoff(t *testing.T) {
+	midnight := time.Date(2024, 7, 1, 0, 0, 0, 0, time.UTC)
+	// 08:00 on July 1 here is still June 30 in UTC.
+	eastMorning := time.Date(2024, 7, 1, 8, 0, 0, 0, time.FixedZone("UTC+13", 13*60*60))
+	tests := []struct {
+		name  string
+		now   time.Time
+		dates []string
+		want  []AgeResult
+	}{
+		{"day before counts", midnight, []string{"2024-06-30"}, []AgeResult{{"foo.go", 0}}},
+		{"reference day is ignored", midnight, []string{"2024-07-01"}, []AgeResult{}},
+		{"later change doesn't hide an earlier one", midnight, []string{"2024-08-01", "2024-05-01"}, []AgeResult{{"foo.go", 2}}},
+		{"latest change wins in a newest-first log", midnight, []string{"2024-06-01", "2024-01-01"}, []AgeResult{{"foo.go", 1}}},
+		{"unparseable date doesn't hide a valid one", midnight, []string{"not-a-date", "2024-05-01"}, []AgeResult{{"foo.go", 2}}},
+		{"today counts once the day has started", eastMorning, []string{"2024-07-01"}, []AgeResult{{"foo.go", 0}}},
+		{"tomorrow is ignored", eastMorning, []string{"2024-07-02"}, []AgeResult{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var commits []model.Commit
+			for _, date := range tt.dates {
+				commits = append(commits, model.Commit{Entity: "foo.go", Date: date})
+			}
+			if got := Age(commits, model.Options{AgeTimeNow: tt.now}); !slices.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
