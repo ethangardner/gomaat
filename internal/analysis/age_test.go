@@ -121,6 +121,7 @@ func TestAgeReferenceDateCutoff(t *testing.T) {
 		{"day before counts", midnight, []string{"2024-06-30"}, []AgeResult{{"foo.go", 0}}},
 		{"reference day is ignored", midnight, []string{"2024-07-01"}, []AgeResult{}},
 		{"later change doesn't hide an earlier one", midnight, []string{"2024-08-01", "2024-05-01"}, []AgeResult{{"foo.go", 2}}},
+		{"latest change wins in a newest-first log", midnight, []string{"2024-06-01", "2024-01-01"}, []AgeResult{{"foo.go", 1}}},
 		{"unparseable date doesn't hide a valid one", midnight, []string{"not-a-date", "2024-05-01"}, []AgeResult{{"foo.go", 2}}},
 		{"today counts once the day has started", eastMorning, []string{"2024-07-01"}, []AgeResult{{"foo.go", 0}}},
 		{"tomorrow is ignored", eastMorning, []string{"2024-07-02"}, []AgeResult{}},

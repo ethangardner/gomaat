@@ -60,10 +60,12 @@ func FormatAge(results []AgeResult, _ model.Options) [][]string {
 	})
 }
 
-// monthsBetween returns the number of whole months elapsed from from to to, or
-// 0 if from is later. Like code-maat (via Joda-Time), it treats the last day of
-// a shorter month as completing it: Jan 31 to Feb 28 is 1 month in a non-leap
-// year.
+// monthsBetween returns the number of whole months elapsed from from to to.
+// Callers should pass a from no later than to, as Age does by dropping later
+// changes first; the clamp to 0 is a deliberate safety net, so a gap in that
+// filter can't produce a negative age. Like code-maat (via Joda-Time), it treats
+// the last day of a shorter month as completing it: Jan 31 to Feb 28 is 1 month
+// in a non-leap year.
 func monthsBetween(from, to time.Time) int {
 	months := (to.Year()-from.Year())*12 + int(to.Month()) - int(from.Month())
 	// Day 0 of the next month is the last day of this one.
