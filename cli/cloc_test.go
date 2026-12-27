@@ -290,6 +290,25 @@ func TestGitTrackedFilesExcludesDir(t *testing.T) {
 	}
 }
 
+// git lists a submodule as one entry without a trailing slash, which "libs/sub/"
+// doesn't match as a prefix, so only the pathspec given to git excludes it.
+func TestGitTrackedFilesExcludesSubmodule(t *testing.T) {
+	dir := realTempDir(t)
+	initGitRepo(t, dir)
+	writeRepoFile(t, dir, "main.go", "package main\n")
+	gitRun(t, dir, nil, "add", "main.go")
+	// 160000 is the mode git gives submodules; the commit needn't exist.
+	gitRun(t, dir, nil, "update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("1", 40)+",libs/sub")
+
+	files, _, err := gitTrackedFiles(dir, []string{"libs/sub/"})
+	if err != nil {
+		t.Fatalf("gitTrackedFiles: %v", err)
+	}
+	if want := []string{filepath.Join(dir, "main.go")}; !slices.Equal(files, want) {
+		t.Errorf("got %q, want %q", files, want)
+	}
+}
+
 // Only files under the requested directory count, but the root and exclude
 // patterns stay relative to the repository, so names match the other commands.
 func TestGitTrackedFilesFromSubdirectory(t *testing.T) {
