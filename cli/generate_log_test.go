@@ -29,6 +29,8 @@ func TestMatchesExcludePattern(t *testing.T) {
 		{"src/api/types.go", "*.pb.go", false},
 		{"src/generated/types.pb.go", "src/generated/*.pb.go", true},
 		{"src/other/types.pb.go", "src/generated/*.pb.go", false},
+		// "*" must stop at "/" on Windows too, where the OS separator differs.
+		{"src/generated/deep/types.pb.go", "src/generated/*.pb.go", false},
 		{"go.sum", "go.sum", true},
 		{"go.mod", "go.sum", false},
 	}

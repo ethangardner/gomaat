@@ -503,21 +503,6 @@ func TestClocRunENoTrackedFiles(t *testing.T) {
 	assertErrContains(t, err, "no git-tracked files found")
 }
 
-func TestClocRunEByFile(t *testing.T) {
-	resetFlags(t)
-	dir := t.TempDir()
-	initGitRepo(t, dir)
-	commitFiles(t, dir, "main.go")
-	outFile = filepath.Join(t.TempDir(), "out.csv")
-
-	if err := runCmd(t, newClocCmd(), map[string]string{"path": dir, "by-file": "true"}); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !strings.Contains(readOutputFile(t, outFile), "main.go") {
-		t.Errorf("expected main.go in by-file output")
-	}
-}
-
 // goSource returns Go source with exactly the given number of blank, comment
 // and code lines.
 func goSource(blanks, comments, code int) string {
@@ -546,8 +531,7 @@ func TestClocRunERows(t *testing.T) {
 		want  string
 	}{
 		{"glob exclude", map[string]string{"path": dir, "exclude": "*.pb.go"}, withoutGen},
-		// Globs match native paths, so the pattern needs the OS separator.
-		{"path glob exclude", map[string]string{"path": dir, "exclude": filepath.Join("gen", "*.go")}, withoutGen},
+		{"path glob exclude", map[string]string{"path": dir, "exclude": "gen/*.go"}, withoutGen},
 		{
 			"directory exclude",
 			map[string]string{"path": dir, "exclude": "vendor/"},
@@ -561,7 +545,7 @@ func TestClocRunERows(t *testing.T) {
 		{
 			"subdirectory by file",
 			map[string]string{"path": genDir, "by-file": "true"},
-			"File,Language,Blank,Comment,Code\n" + filepath.Join("gen", "types.pb.go") + ",Go,10,20,30\n",
+			"File,Language,Blank,Comment,Code\ngen/types.pb.go,Go,10,20,30\n",
 		},
 	}
 
@@ -577,6 +561,15 @@ func TestClocRunERows(t *testing.T) {
 				t.Errorf("got:\n%s\nwant:\n%s", got, tt.want)
 			}
 		})
+	}
+}
+
+// A pattern written relative to --path excludes nothing and prints no warning,
+// so the help has to say where patterns start.
+func TestClocExcludeHelpNamesRepoRoot(t *testing.T) {
+	const want = "relative to the repository root"
+	if usage := newClocCmd().Flags().Lookup("exclude").Usage; !strings.Contains(usage, want) {
+		t.Errorf("--exclude help: got %q, want it to contain %q", usage, want)
 	}
 }
 

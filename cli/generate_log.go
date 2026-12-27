@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
+	"path"
 	"slices"
 	"strings"
 
@@ -263,9 +263,9 @@ func authorExcluded(author string, patterns []string) bool {
 }
 
 // matchesAuthorPattern reports whether author matches pattern. Only '*' is
-// treated as a wildcard (unlike filepath.Match's '?' and '[...]' character
+// treated as a wildcard (unlike path.Match's '?' and '[...]' character
 // classes) because author display names commonly contain literal square
-// brackets (e.g. GitHub's "dependabot[bot]"), which filepath.Match would
+// brackets (e.g. GitHub's "dependabot[bot]"), which path.Match would
 // otherwise try to interpret as a character class and fail to match.
 func matchesAuthorPattern(author, pattern string) bool {
 	if !strings.Contains(pattern, "*") {
@@ -292,15 +292,19 @@ func numstatLineMatchesExclude(line string, excludes []string) bool {
 	return len(parts) == 3 && pathMatchesAnyExclude(parts[2], excludes)
 }
 
-func matchesExcludePattern(path, pattern string) bool {
+// matchesExcludePattern reports whether name, a slash-separated path from the
+// repository root, matches an --exclude pattern: a prefix if the pattern ends
+// in "/", otherwise a glob tried against the whole name and its last element.
+// It uses path rather than filepath because on Windows filepath.Match doesn't
+// treat "/" as a separator, so "gen/*.go" would also match "gen/sub/a.go".
+// A malformed glob matches nothing.
+func matchesExcludePattern(name, pattern string) bool {
 	if strings.HasSuffix(pattern, "/") {
-		return strings.HasPrefix(path, pattern)
+		return strings.HasPrefix(name, pattern)
 	}
-	if matched, _ := filepath.Match(pattern, path); matched {
+	if matched, _ := path.Match(pattern, name); matched {
 		return true
 	}
-	if matched, _ := filepath.Match(pattern, filepath.Base(path)); matched {
-		return true
-	}
-	return false
+	matched, _ := path.Match(pattern, path.Base(name))
+	return matched
 }

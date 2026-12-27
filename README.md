@@ -969,6 +969,9 @@ gomaat cloc --path /path/to/project
 # Analyze one directory of a repo
 gomaat cloc --path internal/
 
+# Exclude part of that directory; patterns start at the repository root
+gomaat cloc --path internal/ --exclude internal/gen/
+
 # Exclude vendored and generated files
 gomaat cloc --exclude vendor/ --exclude '*.pb.go'
 
@@ -982,7 +985,7 @@ gomaat cloc --by-file -r 10
 gomaat cloc --format json
 ```
 
-The `--exclude` patterns follow the same rules as `generate-log --exclude`: patterns ending in `/` match directory prefixes; all others are matched as globs against both the full path and the base filename. With `--path` set to a subdirectory, patterns and `--by-file` names are still relative to the repository root.
+The `--exclude` patterns follow the same rules as `generate-log --exclude`: patterns ending in `/` match directory prefixes; all others are matched as globs against both the full path and the base filename. With `--path` set to a subdirectory, patterns and `--by-file` names are still relative to the repository root. Use forward slashes in patterns on every OS, including Windows.
 
 ---
 

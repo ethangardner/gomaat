@@ -31,6 +31,7 @@ Examples:
   gomaat cloc
   gomaat cloc --path /path/to/repo
   gomaat cloc --path internal/
+  gomaat cloc --path internal/ --exclude internal/gen/
   gomaat cloc --exclude vendor/ --exclude '*.pb.go'
   gomaat cloc --by-file -o results.csv`,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -70,7 +71,7 @@ Examples:
 
 	cmd.Flags().StringVar(&path, "path", ".", "directory to analyze; only tracked files under it are counted")
 	cmd.Flags().BoolVar(&byFile, "by-file", false, "show results per file instead of per language")
-	cmd.Flags().StringArrayVar(&excludes, "exclude", nil, "exclude paths matching this pattern (repeatable, supports globs)")
+	cmd.Flags().StringArrayVar(&excludes, "exclude", nil, "exclude paths matching this pattern, relative to the repository root even with --path (repeatable, supports globs)")
 
 	return cmd
 }
@@ -118,27 +119,31 @@ func gitTrackedFiles(path string, excludes []string) ([]string, string, error) {
 	return files, repoRoot, nil
 }
 
-// relativizeResult rewrites all file paths in result to be relative to root.
+// relativizeResult rewrites all file paths in result to be relative to root,
+// with forward slashes on every OS, like the paths git prints. A path that
+// can't be made relative to root is left as it is.
 // This must be called before applyClocExcludes so patterns like "vendor/" match.
 func relativizeResult(result *gocloc.Result, root string) {
+	relPath := func(name string) string {
+		rel, err := filepath.Rel(root, name)
+		if err != nil {
+			return name
+		}
+		return filepath.ToSlash(rel)
+	}
+
 	// Rebuild under relative-path keys rather than mutating in place (can't
 	// safely rewrite map keys while ranging); pre-size to the 1:1 entry count.
 	newFiles := make(map[string]*gocloc.ClocFile, len(result.Files))
 	for absPath, f := range result.Files {
-		rel, err := filepath.Rel(root, absPath)
-		if err != nil {
-			rel = absPath
-		}
-		f.Name = rel
-		newFiles[rel] = f
+		f.Name = relPath(absPath)
+		newFiles[f.Name] = f
 	}
 	result.Files = newFiles
 
 	for _, lang := range result.Languages {
 		for i, f := range lang.Files {
-			if rel, err := filepath.Rel(root, f); err == nil {
-				lang.Files[i] = rel
-			}
+			lang.Files[i] = relPath(f)
 		}
 	}
 }
