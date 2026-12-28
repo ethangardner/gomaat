@@ -86,26 +86,31 @@ func ReplaceFile(path string, write func(io.Writer) error) error {
 	}
 
 	tmp := path + "." + rand.Text() + ".tmp"
-	err = createAndFill(tmp, os.O_EXCL, perm, write)
-	if err == nil && exists {
+	// Does nothing after a successful rename.
+	defer func() { _ = os.Remove(tmp) }()
+	if err := createAndFill(tmp, os.O_EXCL, perm, write); err != nil {
+		return err
+	}
+	if exists {
 		// The umask may have narrowed the mode the file was created with.
-		err = os.Chmod(tmp, perm)
+		if err := os.Chmod(tmp, perm); err != nil {
+			return err
+		}
 	}
-	if err == nil {
-		err = rename(tmp, path)
-	}
-	if err == nil {
-		return nil
-	}
+	err = rename(tmp, path)
 	if exists && errors.Is(err, syscall.EBUSY) {
-		err = overwrite(path, tmp)
+		return overwrite(path, tmp)
 	}
-	_ = os.Remove(tmp)
 	return err
 }
 
-// overwrite replaces the content of the existing file at path with that of src.
+// overwrite replaces the content of the existing file at path with that of src,
+// a temporary file. It makes src readable first, since src has path's
+// permissions and path may be write-only.
 func overwrite(path, src string) error {
+	if err := os.Chmod(src, 0o600); err != nil {
+		return fmt.Errorf("copying to output file: %w", err)
+	}
 	in, err := os.Open(src)
 	if err != nil {
 		return fmt.Errorf("copying to output file: %w", err)

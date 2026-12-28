@@ -36,6 +36,10 @@ var failingWrites = []struct {
 	want  error
 }{
 	{"write error", func(io.Writer) error { return errWrite }, errWrite},
+	// ReplaceFile treats a rename that fails this way as recoverable.
+	{"busy error after a partial write", func(w io.Writer) error {
+		return errors.Join(writeNew(w), syscall.EBUSY)
+	}, syscall.EBUSY},
 	// Closing the file early makes the caller's own Close fail.
 	{"close error", func(w io.Writer) error { return w.(io.Closer).Close() }, os.ErrClosed},
 }
@@ -252,11 +256,23 @@ func TestReplaceFileWritesDirectlyToDevice(t *testing.T) {
 // A single file mounted into a container can be written but not renamed over.
 func TestReplaceFileCopiesWhenTargetIsBusy(t *testing.T) {
 	stubRename(t, syscall.EBUSY)
-	path := existingFile(t, 0o644)
-	if err := ReplaceFile(path, writeNew); err != nil {
-		t.Fatal(err)
+	// The copy has to read the temporary file even if the target is write-only.
+	for _, perm := range []os.FileMode{0o644, 0o200} {
+		t.Run(perm.String(), func(t *testing.T) {
+			path := existingFile(t, perm)
+			if err := ReplaceFile(path, writeNew); err != nil {
+				t.Fatal(err)
+			}
+			// Windows only tracks a read-only bit.
+			if runtime.GOOS != "windows" {
+				assertPerm(t, path, perm)
+			}
+			if err := os.Chmod(path, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			assertOnlyFile(t, path, "new")
+		})
 	}
-	assertOnlyFile(t, path, "new")
 }
 
 func TestReplaceFileKeepsFileOnOtherRenameErrors(t *testing.T) {
