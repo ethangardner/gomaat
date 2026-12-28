@@ -13,8 +13,8 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/ethangardner/gomaat/internal/parser"
-	"github.com/ethangardner/gomaat/internal/testhelpers"
+	"github.com/ethangardner/gomaat/v2/internal/parser"
+	"github.com/ethangardner/gomaat/v2/internal/testhelpers"
 )
 
 func TestRunGitLogExcludesDirectory(t *testing.T) {

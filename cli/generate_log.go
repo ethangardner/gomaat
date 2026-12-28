@@ -8,9 +8,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/ethangardner/gomaat/internal/loadfile"
-	"github.com/ethangardner/gomaat/internal/output"
-	"github.com/ethangardner/gomaat/internal/parser"
+	"github.com/ethangardner/gomaat/v2/internal/loadfile"
+	"github.com/ethangardner/gomaat/v2/internal/output"
+	"github.com/ethangardner/gomaat/v2/internal/parser"
 	"github.com/spf13/cobra"
 )
 

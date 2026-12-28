@@ -14,9 +14,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/ethangardner/gomaat/internal/analysis"
-	"github.com/ethangardner/gomaat/internal/model"
-	"github.com/ethangardner/gomaat/internal/testhelpers"
+	"github.com/ethangardner/gomaat/v2/internal/analysis"
+	"github.com/ethangardner/gomaat/v2/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/testhelpers"
 )
 
 // resetFlags snapshots the package-level persistent flag vars and restores

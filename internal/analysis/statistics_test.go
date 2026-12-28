@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/model"
 )
 
 func TestPerCommitTotals(t *testing.T) {

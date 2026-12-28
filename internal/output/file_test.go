@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/ethangardner/gomaat/internal/testhelpers"
+	"github.com/ethangardner/gomaat/v2/internal/testhelpers"
 )
 
 // writeLimitedFile has write save the data rows foo.go and bar.go with a limit

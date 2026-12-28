@@ -3,8 +3,8 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/ethangardner/gomaat/internal/analysis"
-	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/analysis"
+	"github.com/ethangardner/gomaat/v2/internal/model"
 )
 
 func newOrphansCmd() *cobra.Command {

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/model"
 )
 
 // whoKnowsCommits has Alice writing most of src/core long ago and Bob making

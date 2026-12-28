@@ -3,7 +3,7 @@ package analysis
 import (
 	"fmt"
 
-	"github.com/ethangardner/gomaat/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/model"
 )
 
 // Identity passes commits through unchanged, producing a raw revision listing.

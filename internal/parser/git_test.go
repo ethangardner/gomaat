@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ethangardner/gomaat/internal/model"
-	"github.com/ethangardner/gomaat/internal/testhelpers"
+	"github.com/ethangardner/gomaat/v2/internal/model"
+	"github.com/ethangardner/gomaat/v2/internal/testhelpers"
 )
 
 const sampleLog = `--abc123--2024-01-15--Alice
