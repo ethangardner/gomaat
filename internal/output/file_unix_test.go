@@ -79,40 +79,43 @@ func TestWriteFailsWhenPipeReaderLeaves(t *testing.T) {
 // The shell shares its file position with gomaat, so text written before and
 // after has to survive. It re-runs this test as a child process to control
 // which descriptors it inherits.
-func TestReplaceFileWritesToInheritedDescriptor(t *testing.T) {
-	if target := os.Getenv("GOMAAT_REPLACE_FILE_TARGET"); target != "" {
-		if err := ReplaceFile(target, writeNew); err != nil {
+func TestWritesToInheritedDescriptor(t *testing.T) {
+	const writerEnv, targetEnv = "GOMAAT_TEST_WRITER", "GOMAAT_TEST_TARGET"
+	if write := writers[os.Getenv(writerEnv)]; write != nil {
+		if err := write(os.Getenv(targetEnv), "new"); err != nil {
 			t.Fatal(err)
 		}
 		os.Exit(0) // skip the test summary, which would go to stdout
 	}
-	for _, target := range []string{"/dev/stdout", "/dev/fd/1", "/proc/self/fd/1", "/dev/stderr", "/dev/fd/3"} {
-		t.Run(target, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "out")
-			f, err := os.Create(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = f.Close() }()
+	for name := range writers {
+		for _, target := range []string{"/dev/stdout", "/dev/fd/1", "/proc/self/fd/1", "/dev/stderr", "/dev/fd/3"} {
+			t.Run(name+target, func(t *testing.T) {
+				path := filepath.Join(t.TempDir(), "out")
+				f, err := os.Create(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer func() { _ = f.Close() }()
 
-			cmd := exec.Command(os.Args[0], "-test.run=^TestReplaceFileWritesToInheritedDescriptor$")
-			cmd.Env = append(os.Environ(), "GOMAAT_REPLACE_FILE_TARGET="+target)
-			switch target {
-			case "/dev/stderr":
-				cmd.Stderr = f
-			case "/dev/fd/3":
-				cmd.ExtraFiles = []*os.File{f}
-			default:
-				cmd.Stdout = f
-			}
+				cmd := exec.Command(os.Args[0], "-test.run=^TestWritesToInheritedDescriptor$")
+				cmd.Env = append(os.Environ(), writerEnv+"="+name, targetEnv+"="+target)
+				switch target {
+				case "/dev/stderr":
+					cmd.Stderr = f
+				case "/dev/fd/3":
+					cmd.ExtraFiles = []*os.File{f}
+				default:
+					cmd.Stdout = f
+				}
 
-			_, before := f.WriteString("before ")
-			run := cmd.Run()
-			_, after := f.WriteString(" after")
-			if err := errors.Join(before, run, after); err != nil {
-				t.Fatal(err)
-			}
-			assertOnlyFile(t, path, "before new after")
-		})
+				_, before := f.WriteString("before\n")
+				run := cmd.Run()
+				_, after := f.WriteString("after\n")
+				if err := errors.Join(before, run, after); err != nil {
+					t.Fatal(err)
+				}
+				assertOnlyFile(t, path, "before\nnew\nafter\n")
+			})
+		}
 	}
 }

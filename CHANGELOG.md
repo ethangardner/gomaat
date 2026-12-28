@@ -51,7 +51,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 ### Fixed
 
 - `generate-log` includes the files of a repository's first commit when git's `log.showRoot` setting is off. Before, it left them out.
-- `generate-log -o /dev/stdout`, with stdout redirected to a file, keeps what other commands write to that file. `/dev/stderr` and `/dev/fd/N` work the same way.
+- `-o /dev/stdout`, with stdout redirected to a file, keeps what other commands write to that file. `/dev/stderr` and `/dev/fd/N` work the same way.
 - `cloc` with a glob `--exclude` (`'*.pb.go'`) no longer drops a file you're keeping when an excluded file has the same contents, which made the counts too low. Inside an initialized submodule, directory patterns had the same problem. ([#162](https://github.com/ethangardner/gomaat/issues/162))
 - On Windows, `cloc --by-file` prints file names with forward slashes (`gen/types.pb.go`, not `gen\types.pb.go`), so they match the names in log-based output, and `cloc --exclude` globs containing `/` (`gen/*.go`) work.
 - On Windows, `*` in a `generate-log --exclude` or `rework --exclude` glob no longer matches across directories, so `gen/*.go` leaves `gen/sub/a.go` in, as on other systems.

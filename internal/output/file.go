@@ -19,8 +19,12 @@ const defaultPerm os.FileMode = 0o666
 // rename is a variable so tests can make it fail.
 var rename = os.Rename
 
-// writeFile creates path and has write fill it with rows.
+// writeFile creates path and has write fill it with rows. A path naming a
+// descriptor is written directly (see inheritedFile).
 func writeFile(path string, rows [][]string, limit int, write func(io.Writer, [][]string, int) error) error {
+	if f := inheritedFile(path); f != nil {
+		return write(f, rows, limit)
+	}
 	return createAndFill(path, os.O_TRUNC, defaultPerm, func(w io.Writer) error {
 		return write(w, rows, limit)
 	})

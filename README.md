@@ -963,7 +963,7 @@ gomaat cloc [flags]
 | `comment`  | Comment lines        |
 | `code`     | Lines of code        |
 
-Sorted by `code` descending, then `language` ascending. A `TOTAL` row is always appended.
+Sorted by `code` descending, then `language` ascending. The last row is a `TOTAL`. `--rows` counts it as a row, so a limit can cut it off.
 
 ```
 language,files,blank,comment,code
