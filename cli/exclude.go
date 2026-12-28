@@ -37,6 +37,10 @@ func buildPathspecArgs(includes, excludes []string) []string {
 	return slices.Concat([]string{"--"}, includes, dirExcludes)
 }
 
+// pathMatchesAnyExclude reports whether path matches any of the --exclude
+// patterns in excludes (see matchesExcludePattern). path must be
+// slash-separated and relative to the repository root, as git prints it;
+// otherwise directory patterns can silently miss it.
 func pathMatchesAnyExclude(path string, excludes []string) bool {
 	for _, pattern := range excludes {
 		if matchesExcludePattern(path, pattern) {
