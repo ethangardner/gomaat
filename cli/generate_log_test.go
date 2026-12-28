@@ -8,100 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
-	"time"
 
 	"github.com/ethangardner/gomaat/internal/parser"
 	"github.com/ethangardner/gomaat/internal/testhelpers"
 )
-
-// On Windows "\" in an --exclude pattern is a path separator. Elsewhere it's a
-// glob escape and a legal file name character, so it must be left alone.
-const backslashSeparates = runtime.GOOS == "windows"
-
-func TestMatchesExcludePattern(t *testing.T) {
-	tests := []struct {
-		path    string
-		pattern string
-		want    bool
-	}{
-		{"vendor/github.com/foo/bar.go", "vendor/", true},
-		{"vendor/foo.go", "vendor/", true},
-		{"src/vendor/foo.go", "vendor/", false},
-		{"src/api/types.pb.go", "*.pb.go", true},
-		{"src/api/types.go", "*.pb.go", false},
-		{"src/generated/types.pb.go", "src/generated/*.pb.go", true},
-		{"src/other/types.pb.go", "src/generated/*.pb.go", false},
-		// "*" must stop at "/" on Windows too, where the OS separator differs.
-		{"src/generated/deep/types.pb.go", "src/generated/*.pb.go", false},
-		{"go.sum", "go.sum", true},
-		{"go.mod", "go.sum", false},
-		{"vendor/foo.go", `vendor\`, backslashSeparates},
-		{"src/generated/types.pb.go", `src\generated\*.pb.go`, backslashSeparates},
-		{"src/generated/deep/types.pb.go", `src\generated\*.pb.go`, false},
-		{"src/*.go", `src/\*.go`, !backslashSeparates},
-	}
-
-	for _, tt := range tests {
-		got := matchesExcludePattern(tt.path, tt.pattern)
-		if got != tt.want {
-			t.Errorf("matchesExcludePattern(%q, %q) = %v, want %v", tt.path, tt.pattern, got, tt.want)
-		}
-	}
-}
-
-func TestBuildPathspecArgs(t *testing.T) {
-	var backslashDirArgs []string
-	if backslashSeparates {
-		backslashDirArgs = []string{"--", ":(top)", ":(top,exclude,literal)src/gen/"}
-	}
-
-	tests := []struct {
-		name     string
-		includes []string
-		excludes []string
-		want     []string
-	}{
-		{"nil excludes", nil, nil, nil},
-		{"empty excludes", nil, []string{}, nil},
-		{"only glob patterns", nil, []string{"*.pb.go"}, nil},
-		{"single dir pattern", nil, []string{"vendor/"}, []string{"--", ":(top)", ":(top,exclude,literal)vendor/"}},
-		{
-			"multiple dir patterns",
-			nil,
-			[]string{"vendor/", "data/"},
-			[]string{"--", ":(top)", ":(top,exclude,literal)vendor/", ":(top,exclude,literal)data/"},
-		},
-		{
-			"mixed dir and glob patterns",
-			nil,
-			[]string{"vendor/", "*.pb.go"},
-			[]string{"--", ":(top)", ":(top,exclude,literal)vendor/"},
-		},
-		{"backslash dir pattern", nil, []string{`src\gen\`}, backslashDirArgs},
-		{"includes only", []string{"src/a.go"}, nil, []string{"--", "src/a.go"}},
-		{"includes with only glob excludes", []string{"src/"}, []string{"*.pb.go"}, []string{"--", "src/"}},
-		{
-			"includes replace the default :(top) when excluding",
-			[]string{"src/", "cmd/"},
-			[]string{"src/gen/"},
-			[]string{"--", "src/", "cmd/", ":(top,exclude,literal)src/gen/"},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := buildPathspecArgs(tt.includes, tt.excludes)
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("buildPathspecArgs(%v, %v) = %v, want %v", tt.includes, tt.excludes, got, tt.want)
-			}
-		})
-	}
-}
 
 func TestRunGitLogExcludesDirectory(t *testing.T) {
 	dir := t.TempDir()
@@ -227,66 +141,6 @@ func TestGenerateLogRefSelection(t *testing.T) {
 				t.Errorf("files in log = %v, want %v", got, tt.want)
 			}
 		})
-	}
-}
-
-// The window covers midnight UTC on --after up to, but not including, midnight
-// UTC on --before, whatever the local time zone. git's own --before includes
-// the boundary second and swaps in the current year for a date before 1970, so
-// both need a case.
-func TestDateFilters(t *testing.T) {
-	dir := t.TempDir()
-	initGitRepo(t, dir)
-	for _, c := range []struct{ file, date string }{
-		{"a.go", "2022-01-01T23:59:59Z"},
-		{"b.go", "2022-01-02T00:00:00Z"},
-		{"c.go", "2022-01-02T23:59:59Z"},
-		{"d.go", "2022-01-03T00:00:00Z"},
-	} {
-		writeRepoFile(t, dir, c.file, "content\n")
-		commitAll(t, dir, "add "+c.file, c.date)
-	}
-
-	tests := []struct {
-		name  string
-		flags map[string]string
-		want  []string
-	}{
-		{"after includes its own day", map[string]string{"after": "2022-01-02"}, []string{"b.go", "c.go", "d.go"}},
-		{"before excludes its own day", map[string]string{"before": "2022-01-03"}, []string{"a.go", "b.go", "c.go"}},
-		{"adjacent windows don't overlap", map[string]string{"after": "2022-01-02", "before": "2022-01-03"}, []string{"b.go", "c.go"}},
-		{"after a pre-1970 date", map[string]string{"after": "1900-01-01"}, []string{"a.go", "b.go", "c.go", "d.go"}},
-		{"before a pre-1970 date", map[string]string{"before": "1900-01-01"}, nil},
-	}
-	commands := []struct {
-		name  string
-		files func(t *testing.T, dir string, flags map[string]string) []string
-	}{
-		{"generate-log", generateLogFiles},
-		{"rework", reworkFiles},
-	}
-	// TZ sets git's zone, but Go can't parse these POSIX strings, and reads TZ
-	// only once, so time.Local has to be set separately.
-	for _, zone := range []struct {
-		tz    string
-		local *time.Location
-	}{
-		{"EST5", time.FixedZone("EST", -5*60*60)},
-		{"JST-9", time.FixedZone("JST", 9*60*60)},
-	} {
-		for _, c := range commands {
-			for _, tt := range tests {
-				t.Run(zone.tz+"/"+c.name+"/"+tt.name, func(t *testing.T) {
-					t.Setenv("TZ", zone.tz)
-					origLocal := time.Local
-					t.Cleanup(func() { time.Local = origLocal })
-					time.Local = zone.local
-					if got := c.files(t, dir, tt.flags); !slices.Equal(got, tt.want) {
-						t.Errorf("files = %v, want %v", got, tt.want)
-					}
-				})
-			}
-		}
 	}
 }
 

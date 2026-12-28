@@ -161,15 +161,6 @@ func relativizeResult(result *gocloc.Result, root string) {
 	}
 }
 
-func pathMatchesAnyExclude(path string, excludes []string) bool {
-	for _, pattern := range excludes {
-		if matchesExcludePattern(path, pattern) {
-			return true
-		}
-	}
-	return false
-}
-
 func clocLanguageRows(result *gocloc.Result) [][]string {
 	rows := [][]string{{"Language", "Files", "Blank", "Comment", "Code"}}
 
