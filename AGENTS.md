@@ -57,7 +57,7 @@ log file --[parser.ParseFile]--> []model.Commit
 - `internal/teammapper`: maps author names to team names via CSV; commits for unmapped authors are dropped.
 - `internal/gitdiff`: streams `git log -p -U0` output (header format `gitdiff.Format`) into per-commit, per-file hunks with the text of every added/deleted line, for analyses that need to know *which* lines changed rather than how many.
 - `internal/loadfile`: `Parse[T]` opens a file, hands it to a parser, and closes it; every file loader (`parser`, `grouper`, `teammapper`, `--ignore-revs-file`) goes through it so open/close errors read the same.
-- `internal/output`: thin CSV/JSON writer shared by every subcommand; first row of `[][]string` is the header (also used as JSON object keys), `-r/--rows` caps data rows. `--format/-f` selects `csv` (default) or `json`; `cloc` supports it too via the same `writeRows` dispatch in `cli/root.go`, but `generate-log` rejects anything but `csv` since it streams raw git-log text, not tabular rows. `generate-log --outfile` writes through `ReplaceFile`, which fills a temporary file in the same directory and renames it over the target only on success; `WriteFile`/`WriteJSONFile` truncate the target in place.
+- `internal/output`: thin CSV/JSON writer shared by every subcommand; first row of `[][]string` is the header (also used as JSON object keys; JSON values are numbers unless the column is in `textColumns` in `json.go`, so add a new text column there), `-r/--rows` caps data rows. `--format/-f` selects `csv` (default) or `json`; `cloc` supports it too via the same `writeRows` dispatch in `cli/root.go`, but `generate-log` rejects anything but `csv` since it streams raw git-log text, not tabular rows. `generate-log --outfile` writes through `ReplaceFile`, which fills a temporary file in the same directory and renames it over the target only on success (or copies it, if the target is a mount point); `WriteFile`/`WriteJSONFile` truncate the target in place.
 
 ### Analysis functions
 
@@ -79,12 +79,12 @@ func FormatXXX(results T, opts model.Options) [][]string  // render to CSV rows
 
 ### CLI structure (`cli/` package)
 
-- `root.go`: cobra root command, persistent flags (`--log/-l`, `--outfile/-o`, `--rows/-r`, `--group/-g`, `--team-map-file/-p`, `--format/-f`), and subcommand registration.
-- `generate_log.go`: runs the canonical `git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --no-merges [...]` and streams it through `--exclude` glob filtering. `--no-merges` is baked in deliberately too — it keeps a combined merge diff from being double-counted against the commits it merges. It reads `HEAD` by default; `--all` adds every ref except stashes and notes (ADR 0018).
+- `root.go`: cobra root command, persistent flags (`--log/-l`, `--outfile/-o`, `--rows/-r`, `--group/-g`, `--team-map-file/-p`, `--format/-f`), subcommand registration, and `rejectLogOnlyFlags`, which `cloc`, `generate-log` and `rework` use to reject `--log`, `--group` and `--team-map-file`.
+- `generate_log.go`: runs the canonical `git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --no-merges [...]` and streams it through `--exclude` glob filtering. `--no-merges` is baked in deliberately too — it keeps a combined merge diff from being double-counted against the commits it merges. It reads `HEAD` by default; `--all` adds every branch and tag (ADR 0018).
 - `cloc.go`: wraps `gocloc` over `git ls-files` output (so it respects gitignore), with the same `--exclude` filtering logic as `generate-log`.
 - `git.go`: `streamGit` runs a git subcommand and hands its stdout to a consumer as it's produced; `generate-log` and `rework` both use it. `dateRangeArgs` turns their `--after`/`--before` values into git flags.
 - `exclude.go`: the `--exclude` helpers that `cloc`, `generate-log` and `rework` share. `buildPathspecArgs` builds the trailing `-- <pathspec>...` arguments from includes and directory excludes; `pathMatchesAnyExclude` filters the paths git returns.
-- `rework.go`: the `rework` subcommand (see above), and `rejectLogOnlyFlags`, which `cloc`, `generate-log` and `rework` use to reject `--log`, `--group` and `--team-map-file`.
+- `rework.go`: the `rework` subcommand (see above).
 
 `generate-log --exclude`, `cloc --exclude` and `rework --exclude` all share `matchesExcludePattern` (`cli/exclude.go`): patterns ending in `/` match path prefixes, everything else is matched as a glob against both the full path and the basename.
 

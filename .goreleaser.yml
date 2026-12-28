@@ -36,6 +36,11 @@ archives:
 checksum:
   name_template: checksums.txt
 
+release:
+  # The notes below come from commit subjects, which don't say what broke.
+  header: |
+    See the [changelog](https://github.com/ethangardner/gomaat/blob/{{ .Tag }}/CHANGELOG.md) for breaking changes and how to upgrade.
+
 changelog:
   sort: asc
   filters:
