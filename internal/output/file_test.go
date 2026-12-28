@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"testing"
 
 	"github.com/ethangardner/gomaat/v2/internal/testhelpers"
@@ -246,4 +247,31 @@ func TestReplaceFileWritesDirectlyToDevice(t *testing.T) {
 	if err := ReplaceFile(os.DevNull, writeNew); err != nil {
 		t.Errorf("ReplaceFile(%s): %v", os.DevNull, err)
 	}
+}
+
+// A single file mounted into a container can be written but not renamed over.
+func TestReplaceFileCopiesWhenTargetIsBusy(t *testing.T) {
+	stubRename(t, syscall.EBUSY)
+	path := existingFile(t, 0o644)
+	if err := ReplaceFile(path, writeNew); err != nil {
+		t.Fatal(err)
+	}
+	assertOnlyFile(t, path, "new")
+}
+
+func TestReplaceFileKeepsFileOnOtherRenameErrors(t *testing.T) {
+	stubRename(t, syscall.EACCES)
+	path := existingFile(t, 0o644)
+	if err := ReplaceFile(path, writeNew); !errors.Is(err, syscall.EACCES) {
+		t.Errorf("ReplaceFile error = %v, want %v", err, syscall.EACCES)
+	}
+	assertOnlyFile(t, path, "old content")
+}
+
+// stubRename makes every rename fail with err for the rest of the test.
+func stubRename(t *testing.T, err error) {
+	t.Helper()
+	orig := rename
+	t.Cleanup(func() { rename = orig })
+	rename = func(string, string) error { return err }
 }
