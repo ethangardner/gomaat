@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -85,9 +86,9 @@ func assertErrContains(t *testing.T, err error, want string) {
 
 // readJSONRecords decodes the JSON output file at path into one map per data
 // row, keyed by the header row's column names.
-func readJSONRecords(t *testing.T, path string) []map[string]string {
+func readJSONRecords(t *testing.T, path string) []map[string]any {
 	t.Helper()
-	var records []map[string]string
+	var records []map[string]any
 	if err := json.Unmarshal([]byte(readOutputFile(t, path)), &records); err != nil {
 		t.Fatalf("output is not valid JSON: %v", err)
 	}
@@ -339,6 +340,54 @@ func TestCouplingDefaultThresholds(t *testing.T) {
 	} {
 		if got := findCmd(t, "coupling").Flags().Lookup(flag).DefValue; got != want {
 			t.Errorf("--%s default = %s, want %s", flag, got, want)
+		}
+	}
+}
+
+// Every log-based command has to run, so a new one with a text column that
+// WriteJSON doesn't know about fails here. The log has no numeric names, so a
+// string that parses as a number is a number written as text.
+func TestJSONValueTypes(t *testing.T) {
+	logPath := testhelpers.WriteTempFile(t, "json.log",
+		"--revA--2024-01-01--Jane Doe\n300\t1\tfoo.go\n1\t1\tbar.go\n\n--revB--2024-01-02--John Roe\n1\t1\tbar.go\n")
+	flags := map[string]map[string]string{
+		"coupling":       {"min-revs": "1", "min-shared-revs": "1", "min-coupling": "0", "verbose-results": "true"},
+		"knowledge-loss": {"former-authors": testhelpers.WriteTempFile(t, "former.txt", "Jane Doe\n")},
+		"whoknows":       {"after": "2023-01-01"},
+	}
+	args := map[string][]string{"whoknows": {"foo.go"}}
+	notLogBased := []string{"cloc", "generate-log", "rework", "help", "completion"}
+	for _, cmd := range rootCmd.Commands() {
+		if slices.Contains(notLogBased, cmd.Name()) {
+			continue
+		}
+		t.Run(cmd.Name(), func(t *testing.T) {
+			resetFlags(t)
+			outputFormat, logFile = "json", logPath
+			outFile = filepath.Join(t.TempDir(), "out.json")
+			if err := runCmd(t, cmd, flags[cmd.Name()], args[cmd.Name()]...); err != nil {
+				t.Fatal(err)
+			}
+			assertJSONValueTypes(t, readJSONRecords(t, outFile))
+		})
+	}
+}
+
+// assertJSONValueTypes fails if records is empty or holds a number as text.
+func assertJSONValueTypes(t *testing.T, records []map[string]any) {
+	t.Helper()
+	if len(records) == 0 {
+		t.Error("expected at least one JSON record, got none")
+	}
+	for _, record := range records {
+		for column, value := range record {
+			text, ok := value.(string)
+			if !ok {
+				continue
+			}
+			if _, err := strconv.ParseFloat(text, 64); err == nil {
+				t.Errorf("%s = %q, want a JSON number", column, text)
+			}
 		}
 	}
 }

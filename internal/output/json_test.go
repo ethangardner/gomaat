@@ -8,9 +8,9 @@ import (
 )
 
 // decodeRecords decodes WriteJSON output into one map per data row.
-func decodeRecords(t *testing.T, data []byte) []map[string]string {
+func decodeRecords(t *testing.T, data []byte) []map[string]any {
 	t.Helper()
-	var records []map[string]string
+	var records []map[string]any
 	if err := json.Unmarshal(data, &records); err != nil {
 		t.Fatalf("output is not valid JSON: %v", err)
 	}
@@ -21,7 +21,7 @@ func TestWriteJSON(t *testing.T) {
 	rows := [][]string{
 		{"entity", "n-revs"},
 		{"foo.go", "10"},
-		{"bar.go", "5"},
+		{"2024", "5.50"},
 	}
 	var buf bytes.Buffer
 	if err := WriteJSON(&buf, rows, 0); err != nil {
@@ -30,9 +30,10 @@ func TestWriteJSON(t *testing.T) {
 
 	got := decodeRecords(t, buf.Bytes())
 
-	want := []map[string]string{
-		{"entity": "foo.go", "n-revs": "10"},
-		{"entity": "bar.go", "n-revs": "5"},
+	// A file can have a numeric name, which must stay text.
+	want := []map[string]any{
+		{"entity": "foo.go", "n-revs": 10.0},
+		{"entity": "2024", "n-revs": 5.5},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("expected %d records, got %d: %v", len(want), len(got), got)
@@ -40,7 +41,7 @@ func TestWriteJSON(t *testing.T) {
 	for i := range want {
 		for k, v := range want[i] {
 			if got[i][k] != v {
-				t.Errorf("record %d: expected %s=%q, got %q", i, k, v, got[i][k])
+				t.Errorf("record %d: expected %s=%#v, got %#v", i, k, v, got[i][k])
 			}
 		}
 	}
@@ -68,6 +69,16 @@ func TestWriteJSONFile(t *testing.T) {
 	got := decodeRecords(t, writeLimitedFile(t, WriteJSONFile))
 	if len(got) != 1 || got[0]["entity"] != "foo.go" {
 		t.Errorf("expected [{entity: foo.go}], got %v", got)
+	}
+}
+
+func TestWriteJSONTextInNumericColumn(t *testing.T) {
+	var buf bytes.Buffer
+	if err := WriteJSON(&buf, [][]string{{"n-revs"}, {"many"}}, 0); err == nil {
+		t.Error("expected error for text in a numeric column, got nil")
+	}
+	if buf.Len() != 0 {
+		t.Errorf("expected no output written on error, got %q", buf.String())
 	}
 }
 

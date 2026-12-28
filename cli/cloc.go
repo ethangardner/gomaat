@@ -133,36 +133,24 @@ func gitTrackedFiles(path string, excludes []string) ([]string, string, error) {
 	return files, repoRoot, nil
 }
 
-// relativizeResult rewrites all file paths in result to be relative to root,
+// relativizeResult rewrites the paths in result.Files to be relative to root,
 // with forward slashes on every OS, like the paths git prints. A path that
 // can't be made relative to root is left as it is.
 func relativizeResult(result *gocloc.Result, root string) {
-	relPath := func(name string) string {
-		rel, err := filepath.Rel(root, name)
-		if err != nil {
-			return name
-		}
-		return filepath.ToSlash(rel)
-	}
-
 	// Rebuild under relative-path keys rather than mutating in place (can't
 	// safely rewrite map keys while ranging); pre-size to the 1:1 entry count.
 	newFiles := make(map[string]*gocloc.ClocFile, len(result.Files))
 	for absPath, f := range result.Files {
-		f.Name = relPath(absPath)
+		if rel, err := filepath.Rel(root, absPath); err == nil {
+			f.Name = filepath.ToSlash(rel)
+		}
 		newFiles[f.Name] = f
 	}
 	result.Files = newFiles
-
-	for _, lang := range result.Languages {
-		for i, f := range lang.Files {
-			lang.Files[i] = relPath(f)
-		}
-	}
 }
 
 func clocLanguageRows(result *gocloc.Result) [][]string {
-	rows := [][]string{{"Language", "Files", "Blank", "Comment", "Code"}}
+	rows := [][]string{{"language", "files", "blank", "comment", "code"}}
 
 	langs := make([]*gocloc.Language, 0, len(result.Languages))
 	for _, lang := range result.Languages {
@@ -197,7 +185,7 @@ func clocLanguageRows(result *gocloc.Result) [][]string {
 }
 
 func clocFileRows(result *gocloc.Result) [][]string {
-	rows := [][]string{{"File", "Language", "Blank", "Comment", "Code"}}
+	rows := [][]string{{"entity", "language", "blank", "comment", "code"}}
 
 	files := make([]*gocloc.ClocFile, 0, len(result.Files))
 	for _, f := range result.Files {
