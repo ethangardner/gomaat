@@ -24,9 +24,13 @@ import (
 // in quotes ("\303\251.md"). Paths containing a tab, newline, quote or
 // backslash are still quoted, which gitdiff unquotes but the numstat parser
 // doesn't.
+//
+// log.showRoot=true: with it off, git lists the first commit without the files
+// it added.
 var gitConfigOverrides = []string{
 	"-c", "diff.relative=false",
 	"-c", "core.quotePath=false",
+	"-c", "log.showRoot=true",
 }
 
 // streamGit runs `git [config overrides] [-C dir] args...` and hands its
