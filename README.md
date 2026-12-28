@@ -996,8 +996,9 @@ gomaat cloc --exclude vendor/ --exclude '*.pb.go'
 # Per-file breakdown saved to CSV
 gomaat cloc --by-file -o cloc.csv
 
-# Top 10 largest files by code (--by-file sorts by path, so sort on the code column)
-gomaat cloc --by-file | tail -n +2 | sort -t, -k5 -nr | head -10
+# Top 10 largest files by code. --by-file sorts by path, and `sort -t,` would
+# misread file names that contain a comma, so sort the JSON with jq
+gomaat cloc --by-file -f json | jq -r 'sort_by(-.code)[:10][] | [.entity, .code] | @csv'
 
 # Per-language breakdown as JSON
 gomaat cloc --format json
@@ -1179,7 +1180,7 @@ gomaat communication -l logfile.log
 gomaat age -l logfile.log -r 20
 
 # 9. Find the largest files
-gomaat cloc --by-file | sort -t, -k5 -nr
+gomaat cloc --by-file -f json | jq -r 'sort_by(-.code)[] | [.entity, .code] | @csv'
 ```
 
 ---
