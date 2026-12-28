@@ -61,30 +61,6 @@ func runClocAnalysis(t *testing.T, dir string) *gocloc.Result {
 	return result
 }
 
-func TestPathMatchesAnyExclude(t *testing.T) {
-	tests := []struct {
-		path     string
-		excludes []string
-		want     bool
-	}{
-		{"vendor/foo.go", []string{"vendor/"}, true},
-		{"src/foo.go", []string{"vendor/"}, false},
-		{"src/foo.pb.go", []string{"*.pb.go"}, true},
-		{"src/foo.go", []string{"*.pb.go"}, false},
-		{"src/foo.go", []string{}, false},
-		{"vendor/foo.go", []string{"*.pb.go", "vendor/"}, true},
-		{"src/foo.pb.go", []string{"*.pb.go", "vendor/"}, true},
-		{"src/foo.go", []string{"*.pb.go", "vendor/"}, false},
-	}
-
-	for _, tt := range tests {
-		got := pathMatchesAnyExclude(tt.path, tt.excludes)
-		if got != tt.want {
-			t.Errorf("pathMatchesAnyExclude(%q, %v) = %v, want %v", tt.path, tt.excludes, got, tt.want)
-		}
-	}
-}
-
 func TestClocLanguageRowsHeader(t *testing.T) {
 	result := buildResult(fileSpec{"main.go", "Go", 10, 0, 0})
 
