@@ -106,6 +106,22 @@ func validateOutputFormat() error {
 	return nil
 }
 
+// rejectLogOnlyFlags errors if a persistent flag that only applies to
+// numstat log analyses is set, rather than silently ignoring it. command is
+// the subcommand name to show in the error.
+func rejectLogOnlyFlags(command string) error {
+	for _, f := range []struct{ name, value string }{
+		{"--log", logFile},
+		{"--group", groupFile},
+		{"--team-map-file", teamMapFile},
+	} {
+		if f.value != "" {
+			return fmt.Errorf("%s is not supported by %s, which reads the repository directly (see --path)", f.name, command)
+		}
+	}
+	return nil
+}
+
 // parseDateFlag parses a YYYY-MM-DD flag value, returning fallback when the
 // flag is unset.
 func parseDateFlag(flag, value string, fallback time.Time) (time.Time, error) {
@@ -218,14 +234,14 @@ func init() {
 		Short: "Months since last modification per entity",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			now, err := parseDateFlag("--age-time-now", ageTimeNow, time.Now())
+			now, err := parseDateFlag("--age-time-now", ageTimeNow, time.Time{})
 			if err != nil {
 				return err
 			}
 			return runAnalysis(analysis.Age, analysis.FormatAge, model.Options{AgeTimeNow: now})
 		},
 	}
-	ageCmd.Flags().StringVarP(&ageTimeNow, "age-time-now", "d", "", "reference date for age calculation; changes on or after it are ignored (YYYY-MM-DD, default: today, including today's changes)")
+	ageCmd.Flags().StringVarP(&ageTimeNow, "age-time-now", "d", "", "reference date for age calculation; changes on or after it are ignored (YYYY-MM-DD, default: today, including changes dated today or, for time zones ahead of yours, tomorrow)")
 	rootCmd.AddCommand(ageCmd)
 
 	// Knowledge-loss subcommand (needs --former-authors flag)

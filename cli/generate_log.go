@@ -54,6 +54,9 @@ Examples:
 			if err := rejectLogOnlyFlags(cmd.Name()); err != nil {
 				return err
 			}
+			if maxRows != 0 {
+				return fmt.Errorf("--rows is not supported by %s, which writes a whole log", cmd.Name())
+			}
 
 			dateArgs, err := dateRangeArgs(after, before)
 			if err != nil {
@@ -94,7 +97,7 @@ Examples:
 	cmd.Flags().StringArrayVar(&excludes, "exclude", nil, "exclude paths matching this pattern (repeatable, supports globs)")
 	cmd.Flags().StringArrayVar(&excludeAuthors, "exclude-author", nil, "exclude commits by this author name (repeatable, case-sensitive; * is the only wildcard, so [bot] matches literally)")
 	cmd.Flags().StringVar(&ignoreRevsFile, "ignore-revs-file", "", "drop commits listed in this file (one full SHA per line, '#' comments; same format as git blame --ignore-revs-file)")
-	cmd.Flags().BoolVar(&allRefs, "all", false, "include commits from every branch and tag, not just those reachable from HEAD (stashes and notes are never included)")
+	cmd.Flags().BoolVar(&allRefs, "all", false, "include commits from every branch and tag, not just those reachable from HEAD (stashes, notes and other refs are never included)")
 
 	return cmd
 }
@@ -121,15 +124,19 @@ func runGitLog(path string, dateArgs []string, filters logFilters, dst io.Writer
 		"--no-renames",
 		"--no-merges",
 	}
-	// Without --all, git log reads HEAD. Naming HEAD explicitly would fail as
-	// ambiguous in a repo that has a file called HEAD.
+	// Without AllRefs, git log reads HEAD. Git's own --all would also read
+	// stashes, notes and any other ref, such as a mirror clone's pull requests.
 	if filters.AllRefs {
-		// Git stores stashes and notes as commits under refs/. --exclude only
-		// applies to an --all that comes after it.
-		gitArgs = append(gitArgs, "--exclude=refs/stash", "--exclude=refs/notes/*", "--all")
+		// HEAD adds a detached checkout that no branch reaches.
+		gitArgs = append(gitArgs, "--branches", "--tags", "--remotes", "HEAD")
 	}
 	gitArgs = append(gitArgs, dateArgs...)
-	gitArgs = append(gitArgs, buildPathspecArgs(nil, filters.Excludes)...)
+	pathspecArgs := buildPathspecArgs(nil, filters.Excludes)
+	if pathspecArgs == nil {
+		// Without a separator, HEAD is ambiguous if a file has that name.
+		pathspecArgs = []string{"--"}
+	}
+	gitArgs = append(gitArgs, pathspecArgs...)
 
 	return streamGit(path, gitArgs, func(stdout io.Reader) error {
 		if len(filters.Excludes) > 0 || len(filters.ExcludeAuthors) > 0 || len(filters.IgnoreRevs) > 0 {

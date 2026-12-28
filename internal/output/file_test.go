@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"testing"
 
 	"github.com/ethangardner/gomaat/v2/internal/testhelpers"
@@ -35,6 +36,10 @@ var failingWrites = []struct {
 	want  error
 }{
 	{"write error", func(io.Writer) error { return errWrite }, errWrite},
+	// ReplaceFile treats a rename that fails this way as recoverable.
+	{"busy error after a partial write", func(w io.Writer) error {
+		return errors.Join(writeNew(w), syscall.EBUSY)
+	}, syscall.EBUSY},
 	// Closing the file early makes the caller's own Close fail.
 	{"close error", func(w io.Writer) error { return w.(io.Closer).Close() }, os.ErrClosed},
 }
@@ -246,4 +251,43 @@ func TestReplaceFileWritesDirectlyToDevice(t *testing.T) {
 	if err := ReplaceFile(os.DevNull, writeNew); err != nil {
 		t.Errorf("ReplaceFile(%s): %v", os.DevNull, err)
 	}
+}
+
+// A single file mounted into a container can be written but not renamed over.
+func TestReplaceFileCopiesWhenTargetIsBusy(t *testing.T) {
+	stubRename(t, syscall.EBUSY)
+	// The copy has to read the temporary file even if the target is write-only.
+	for _, perm := range []os.FileMode{0o644, 0o200} {
+		t.Run(perm.String(), func(t *testing.T) {
+			path := existingFile(t, perm)
+			if err := ReplaceFile(path, writeNew); err != nil {
+				t.Fatal(err)
+			}
+			// Windows only tracks a read-only bit.
+			if runtime.GOOS != "windows" {
+				assertPerm(t, path, perm)
+			}
+			if err := os.Chmod(path, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			assertOnlyFile(t, path, "new")
+		})
+	}
+}
+
+func TestReplaceFileKeepsFileOnOtherRenameErrors(t *testing.T) {
+	stubRename(t, syscall.EACCES)
+	path := existingFile(t, 0o644)
+	if err := ReplaceFile(path, writeNew); !errors.Is(err, syscall.EACCES) {
+		t.Errorf("ReplaceFile error = %v, want %v", err, syscall.EACCES)
+	}
+	assertOnlyFile(t, path, "old content")
+}
+
+// stubRename makes every rename fail with err for the rest of the test.
+func stubRename(t *testing.T, err error) {
+	t.Helper()
+	orig := rename
+	t.Cleanup(func() { rename = orig })
+	rename = func(string, string) error { return err }
 }

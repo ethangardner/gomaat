@@ -17,7 +17,7 @@ Options considered:
 
 ## Decision
 
-`generate-log` reads the commits reachable from `HEAD`, as `rework` already does. `--all` includes every branch and tag. Stashes and notes are never included, because they aren't project history: `--all` passes `--exclude=refs/stash --exclude=refs/notes/*` to git first.
+`generate-log` reads the commits reachable from `HEAD`, as `rework` already does. `--all` includes every branch and tag. Stashes, notes and other refs, such as the `refs/pull/*` of a mirror clone, are never included, because they aren't project history: `--all` passes `--branches --tags --remotes HEAD` to git instead of git's own `--all`.
 
 This ships in a major version. [ADR 0013](0013-semver-and-changelog.md) requires one only for breaking changes to flags or output columns, but changing the default shifts results for every existing user. [ADR 0017](0017-mailmap-always-applied.md) rejected a default change in a minor release for that reason.
 
@@ -25,10 +25,10 @@ This ships in a major version. [ADR 0013](0013-semver-and-changelog.md) requires
 
 - Clones at the same commit read the same history, whatever other refs they have.
 - Results depend on what is checked out. Running on a feature branch analyzes that branch.
-- A repository with no commits is now an error, because `HEAD` doesn't resolve. `--all` still writes an empty log.
-- No flag reproduces the old log exactly when a repository has stashes or notes.
+- A repository with no commits is now an error, because `HEAD` doesn't resolve, with or without `--all`.
+- No flag reproduces the old log exactly when a repository has stashes, notes or other refs.
 
 ## Sources
 
 - Issue #149
-- [git log: `--exclude` and `--all`](https://git-scm.com/docs/git-log)
+- [git log: `--branches`, `--tags`, `--remotes` and `--all`](https://git-scm.com/docs/git-log)

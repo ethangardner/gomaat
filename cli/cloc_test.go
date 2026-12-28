@@ -66,7 +66,7 @@ func TestClocLanguageRowsHeader(t *testing.T) {
 
 	rows := clocLanguageRows(result)
 
-	checkHeader(t, rows[0], []string{"Language", "Files", "Blank", "Comment", "Code"})
+	checkHeader(t, rows[0], []string{"language", "files", "blank", "comment", "code"})
 }
 
 func TestClocLanguageRowsSortedByCode(t *testing.T) {
@@ -148,7 +148,7 @@ func TestClocFileRowsHeader(t *testing.T) {
 
 	rows := clocFileRows(result)
 
-	checkHeader(t, rows[0], []string{"File", "Language", "Blank", "Comment", "Code"})
+	checkHeader(t, rows[0], []string{"entity", "language", "blank", "comment", "code"})
 }
 
 func TestClocFileRowsSortedByName(t *testing.T) {
@@ -396,7 +396,7 @@ func TestClocIntegration(t *testing.T) {
 	if len(rows) < 3 {
 		t.Fatalf("expected at least header + Go + TOTAL, got %d rows", len(rows))
 	}
-	if rows[0][0] != "Language" {
+	if rows[0][0] != "language" {
 		t.Errorf("missing header row, got %v", rows[0])
 	}
 
@@ -436,9 +436,7 @@ func TestClocJSONFormat(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if len(readJSONRecords(t, outFile)) == 0 {
-		t.Error("expected at least one JSON record, got none")
-	}
+	assertJSONValueTypes(t, readJSONRecords(t, outFile))
 }
 
 func TestClocRunENoTrackedFiles(t *testing.T) {
@@ -492,7 +490,7 @@ func TestClocRunERows(t *testing.T) {
 	commitAll(t, dir, "initial", "")
 
 	const (
-		languageHeader = "Language,Files,Blank,Comment,Code\n"
+		languageHeader = "language,files,blank,comment,code\n"
 		withoutGen     = languageHeader + "Go,2,101,202,303\nYAML,1,0,0,1\nTOTAL,3,101,202,304\n"
 	)
 	genDir := filepath.Join(dir, "gen")
@@ -522,7 +520,7 @@ func TestClocRunERows(t *testing.T) {
 		{
 			"subdirectory by file",
 			map[string]string{"path": genDir, "by-file": "true"},
-			"File,Language,Blank,Comment,Code\ngen/types.pb.go,Go,10,20,30\n",
+			"entity,language,blank,comment,code\ngen/types.pb.go,Go,10,20,30\n",
 		},
 	}
 
@@ -568,7 +566,7 @@ func TestClocCountsFileIdenticalToExcludedOne(t *testing.T) {
 			if err := runCmd(t, newClocCmd(), flags); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			want := "File,Language,Blank,Comment,Code\n" + tt.kept + ",Go,0,0,1\n"
+			want := "entity,language,blank,comment,code\n" + tt.kept + ",Go,0,0,1\n"
 			if got := readOutputFile(t, outFile); got != want {
 				t.Errorf("got:\n%s\nwant:\n%s", got, want)
 			}

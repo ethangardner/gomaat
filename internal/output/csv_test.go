@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ethangardner/gomaat/v2/internal/testhelpers"
 )
 
 // failWriter always fails. encoding/csv buffers small writes, so a write
@@ -97,4 +99,12 @@ func TestWriteFileBadPath(t *testing.T) {
 	if err := WriteFile(path, [][]string{{"entity"}}, 0); err == nil {
 		t.Fatal("expected error for unwritable path, got nil")
 	}
+}
+
+func TestWriteFileTruncatesLongerFile(t *testing.T) {
+	path := testhelpers.WriteTempFile(t, "out", "entity\nold1.go\nold2.go\n")
+	if err := WriteFile(path, [][]string{{"entity"}, {"foo.go"}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	assertOnlyFile(t, path, "entity\nfoo.go\n")
 }

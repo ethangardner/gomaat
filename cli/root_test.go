@@ -3,11 +3,13 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -57,13 +59,18 @@ func findCmd(t *testing.T, name string) *cobra.Command {
 }
 
 // runCmd sets each of flags on cmd, then runs it with args. Flags are set in
-// map order, so none may depend on another having been set first.
+// map order, so none may depend on another having been set first. They go back
+// to their defaults after the test, since rootCmd's subcommands are shared.
 func runCmd(t *testing.T, cmd *cobra.Command, flags map[string]string, args ...string) error {
 	t.Helper()
 	for name, value := range flags {
 		if err := cmd.Flags().Set(name, value); err != nil {
 			t.Fatal(err)
 		}
+		t.Cleanup(func() {
+			flag := cmd.Flags().Lookup(name)
+			_ = flag.Value.Set(flag.DefValue)
+		})
 	}
 	return cmd.RunE(cmd, args)
 }
@@ -79,9 +86,9 @@ func assertErrContains(t *testing.T, err error, want string) {
 
 // readJSONRecords decodes the JSON output file at path into one map per data
 // row, keyed by the header row's column names.
-func readJSONRecords(t *testing.T, path string) []map[string]string {
+func readJSONRecords(t *testing.T, path string) []map[string]any {
 	t.Helper()
-	var records []map[string]string
+	var records []map[string]any
 	if err := json.Unmarshal([]byte(readOutputFile(t, path)), &records); err != nil {
 		t.Fatalf("output is not valid JSON: %v", err)
 	}
@@ -266,14 +273,7 @@ func TestCouplingCmdsRunE(t *testing.T) {
 			}, "\n"))
 			outFile = filepath.Join(t.TempDir(), "out.csv")
 
-			cmd := findCmd(t, tt.cmd)
-			t.Cleanup(func() {
-				for name := range tt.flags {
-					flag := cmd.Flags().Lookup(name)
-					_ = flag.Value.Set(flag.DefValue)
-				}
-			})
-			if err := runCmd(t, cmd, tt.flags); err != nil {
+			if err := runCmd(t, findCmd(t, tt.cmd), tt.flags); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			data := readOutputFile(t, outFile)
@@ -283,6 +283,112 @@ func TestCouplingCmdsRunE(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// a.go and b.go always change together, in 5 commits; c.go and d.go do too, in
+// 4. e.go changes in 20 commits, 5 of them with f.go. Each threshold therefore
+// drops a different pair.
+func TestCouplingThresholds(t *testing.T) {
+	var log strings.Builder
+	for _, group := range []struct {
+		files   []string
+		commits int
+	}{
+		{[]string{"a.go", "b.go"}, 5},
+		{[]string{"c.go", "d.go"}, 4},
+		{[]string{"e.go", "f.go"}, 5},
+		{[]string{"e.go"}, 15},
+	} {
+		for i := range group.commits {
+			fmt.Fprintf(&log, "--%s%d--2024-01-01--Jane Doe\n", strings.Join(group.files, ""), i)
+			for _, file := range group.files {
+				fmt.Fprintf(&log, "1\t0\t%s\n", file)
+			}
+		}
+	}
+	logPath := testhelpers.WriteTempFile(t, "coupling.log", log.String())
+
+	const ab, cd, ef = "a.go,b.go,100,5\n", "c.go,d.go,100,4\n", "e.go,f.go,40,13\n"
+	tests := []struct {
+		name  string
+		flags map[string]string
+		want  string
+	}{
+		{"defaults", nil, ab + ef},
+		{"higher min-revs", map[string]string{"min-revs": "6"}, ef},
+		{"lower min-revs and min-shared-revs", map[string]string{"min-revs": "4", "min-shared-revs": "4"}, ab + cd + ef},
+		{"higher min-shared-revs", map[string]string{"min-shared-revs": "6"}, ""},
+		{"higher min-coupling", map[string]string{"min-coupling": "41"}, ab},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := runOnLog(t, findCmd(t, "coupling"), logPath, tt.flags)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "entity,coupled,degree,average-revs\n" + tt.want; got != want {
+				t.Errorf("got:\n%s\nwant:\n%s", got, want)
+			}
+		})
+	}
+}
+
+func TestCouplingDefaultThresholds(t *testing.T) {
+	for flag, want := range map[string]string{
+		"min-revs": "5", "min-shared-revs": "5", "min-coupling": "30", "max-coupling": "100", "max-changeset-size": "30",
+	} {
+		if got := findCmd(t, "coupling").Flags().Lookup(flag).DefValue; got != want {
+			t.Errorf("--%s default = %s, want %s", flag, got, want)
+		}
+	}
+}
+
+// Every log-based command has to run, so a new one with a text column that
+// WriteJSON doesn't know about fails here. The log has no numeric names, so a
+// string that parses as a number is a number written as text.
+func TestJSONValueTypes(t *testing.T) {
+	logPath := testhelpers.WriteTempFile(t, "json.log",
+		"--revA--2024-01-01--Jane Doe\n300\t1\tfoo.go\n1\t1\tbar.go\n\n--revB--2024-01-02--John Roe\n1\t1\tbar.go\n")
+	flags := map[string]map[string]string{
+		"coupling":       {"min-revs": "1", "min-shared-revs": "1", "min-coupling": "0", "verbose-results": "true"},
+		"knowledge-loss": {"former-authors": testhelpers.WriteTempFile(t, "former.txt", "Jane Doe\n")},
+		"whoknows":       {"after": "2023-01-01"},
+	}
+	args := map[string][]string{"whoknows": {"foo.go"}}
+	notLogBased := []string{"cloc", "generate-log", "rework", "help", "completion"}
+	for _, cmd := range rootCmd.Commands() {
+		if slices.Contains(notLogBased, cmd.Name()) {
+			continue
+		}
+		t.Run(cmd.Name(), func(t *testing.T) {
+			resetFlags(t)
+			outputFormat, logFile = "json", logPath
+			outFile = filepath.Join(t.TempDir(), "out.json")
+			if err := runCmd(t, cmd, flags[cmd.Name()], args[cmd.Name()]...); err != nil {
+				t.Fatal(err)
+			}
+			assertJSONValueTypes(t, readJSONRecords(t, outFile))
+		})
+	}
+}
+
+// assertJSONValueTypes fails if records is empty or holds a number as text.
+func assertJSONValueTypes(t *testing.T, records []map[string]any) {
+	t.Helper()
+	if len(records) == 0 {
+		t.Error("expected at least one JSON record, got none")
+	}
+	for _, record := range records {
+		for column, value := range record {
+			text, ok := value.(string)
+			if !ok {
+				continue
+			}
+			if _, err := strconv.ParseFloat(text, 64); err == nil {
+				t.Errorf("%s = %q, want a JSON number", column, text)
+			}
+		}
 	}
 }
 
@@ -345,34 +451,43 @@ func TestAgeCmdRunE(t *testing.T) {
 	tests := []struct {
 		name       string
 		ageTimeNow string
+		want       string
 	}{
-		{"valid age-time-now", "2024-06-01"},
-		{"defaults to now", ""},
+		{"valid age-time-now", "2024-06-01", "foo.go,5\n"},
+		{"defaults to now", "", fmt.Sprintf("foo.go,%d\n", monthsSince2024(time.Now()))},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			resetFlags(t)
-			logFile = validLogFixture(t)
-			outFile = filepath.Join(t.TempDir(), "out.csv")
-
-			ageCmd, _, err := rootCmd.Find([]string{"age"})
+			got, err := runOnFixture(t, findCmd(t, "age"), map[string]string{"age-time-now": tt.ageTimeNow})
 			if err != nil {
-				t.Fatalf("finding age command: %v", err)
-			}
-			if err := ageCmd.Flags().Set("age-time-now", tt.ageTimeNow); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				_ = ageCmd.Flags().Set("age-time-now", "")
-			})
-
-			if err := ageCmd.RunE(ageCmd, nil); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if !strings.Contains(readOutputFile(t, outFile), "foo.go") {
-				t.Errorf("expected foo.go in output")
+			if want := "entity,age-months\n" + tt.want; got != want {
+				t.Errorf("got %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+// monthsSince2024 returns the whole months from 2024-01-01, the date in
+// validLogFixture, to now. No month is shorter than its 1st, so this needs no
+// day arithmetic.
+func monthsSince2024(now time.Time) int {
+	return (now.Year()-2024)*12 + int(now.Month()) - 1
+}
+
+// A teammate in a time zone ahead of this one can already be on tomorrow's
+// date. Their change must not leave the file looking old.
+func TestAgeCmdCountsTomorrowByDefault(t *testing.T) {
+	tomorrow := time.Now().AddDate(0, 0, 1).Format(time.DateOnly)
+	logPath := testhelpers.WriteTempFile(t, "age.log",
+		"--a--2020-01-01--Jane Doe\n1\t0\tfoo.go\n\n--b--"+tomorrow+"--Jane Doe\n1\t0\tfoo.go\n")
+	got, err := runOnLog(t, findCmd(t, "age"), logPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "entity,age-months\nfoo.go,0\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 

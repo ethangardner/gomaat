@@ -133,7 +133,7 @@ gomaat generate-log --after 2023-01-01 --outfile logfile.log
 gomaat coupling -l logfile.log
 ```
 
-All analyses read from a pre-generated log file rather than calling git directly. This makes repeated analysis fast and allows you to version-control the log for reproducible results.
+Log-based analyses read a pre-generated log file rather than calling git directly. (The exceptions, `rework` and `cloc`, read the repository itself.) This makes repeated analysis fast and allows you to version-control the log for reproducible results.
 
 ---
 
@@ -149,12 +149,12 @@ gomaat generate-log [flags]
 |----------------------|-----------------|-------------------------------------------------------------------------------------------------------|
 | `--after`            | _(all history)_ | Only include commits on or after this date (`YYYY-MM-DD`, UTC)                                      |
 | `--before`           | _(all history)_ | Only include commits before this date, not including the day itself (`YYYY-MM-DD`, UTC)             |
-| `--path`             | `.`             | Path to the git repository                                                                          |
-| `--outfile`          | stdout          | Write the log to this file. An existing file is replaced only once the whole log has been written, by renaming a temporary file from the same directory, so that directory must be writable |
+| `--path`             | `.`             | Path to the git repository. A subdirectory still gives the whole repository's log                   |
+| `--outfile`          | stdout          | Write the log to this file. An existing file is replaced only once the whole log has been written, by renaming a temporary file from the same directory, so that directory must be writable. A single file mounted into a container is overwritten with a copy instead |
 | `--exclude`          | _(none)_        | Exclude paths matching this pattern (repeatable, supports globs)                                    |
 | `--exclude-author`   | _(none)_        | Exclude commits by this author name (repeatable, case-sensitive, matches `%aN`; `*` is the only wildcard, so `[bot]` matches literally) |
 | `--ignore-revs-file` | _(none)_        | Drop commits listed in this file (one full SHA per line, same format as `git blame --ignore-revs-file`) |
-| `--all`              | `false`         | Include commits from every branch and tag, not just those reachable from `HEAD` (stashes and notes are never included) |
+| `--all`              | `false`         | Include commits from every branch and tag, not just those reachable from `HEAD` (stashes, notes, and other refs are never included) |
 
 **Examples:**
 
@@ -193,7 +193,9 @@ git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --n
 
 > **Note:** `--after` includes its own day and `--before` doesn't, so `--after 2025-01-01 --before 2025-04-01` covers January 1 through March 31, and the next period can start at `--after 2025-04-01` without counting a commit twice. Days start at midnight UTC, so the same command selects the same commits at any hour and in any time zone. Like git, gomaat compares committer dates, while the log shows author dates in the author's time zone, so a logged date can fall outside the range.
 
-> **Note:** `--all` adds every local branch, remote-tracking branch, and tag. That counts unmerged and abandoned work as history, counts a rebased or cherry-picked commit once per copy, and makes results depend on which refs your clone has. Stashes and git notes are never included, with or without `--all`.
+> **Note:** `--path` names the repository, not a directory to limit the log to: `generate-log --path src/` writes the whole repository's log. `rework` works the same way, and takes pathspecs to narrow it. Only `cloc --path` limits the results to that directory.
+
+> **Note:** `--all` adds every local branch, remote-tracking branch, and tag. That counts unmerged and abandoned work as history, counts a rebased or cherry-picked commit once per copy, and makes results depend on which refs your clone has. Stashes, git notes, and other refs, such as pull requests in a mirror clone, are never included, with or without `--all`.
 
 > **Note:** `--no-renames` means renamed files are tracked as a delete + add rather than a rename. This avoids inflated coupling between old and new paths.
 
@@ -207,13 +209,13 @@ git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --n
 
 > **Note:** the file follows `git blame`'s rules: `#` starts a comment anywhere on a line, blank lines are ignored, and every other line must be a full 40- or 64-character commit hash. An abbreviated hash (e.g. copied from `git log --oneline` or from v1.0's short-hash output) is an error, as it is for `git blame`, instead of silently matching nothing.
 
-> **Note:** `generate-log`'s output is raw git log text (the format `internal/parser` reads), not CSV, so `--format` is a no-op here — `--format json` is rejected since there's no tabular data to convert.
+> **Note:** `generate-log`'s output is raw git log text (the format `internal/parser` reads), not CSV, so `--format` is a no-op here — `--format json` is rejected since there's no tabular data to convert. `--rows` is rejected for the same reason.
 
 ---
 
 ## Global Flags
 
-These flags are available on every analysis subcommand. The commands that read a repository directly (`generate-log`, `cloc`, and `rework`) reject `--log`, `--group`, and `--team-map-file`.
+These flags are available on every analysis subcommand. The commands that read a repository directly (`generate-log`, `cloc`, and `rework`) reject `--log`, `--group`, and `--team-map-file`, and `generate-log` also rejects `--rows`.
 
 | Flag              | Short | Default      | Description                                                 |
 |-------------------|-------|--------------|-------------------------------------------------------------|
@@ -228,7 +230,7 @@ These flags are available on every analysis subcommand. The commands that read a
 
 ## Analyses
 
-All analyses write CSV to stdout by default. Use `-o <file>` to write to a file instead, or `--format json` (`-f json`) to write a JSON array of objects instead of CSV.
+All analyses write CSV to stdout by default. Use `-o <file>` to write to a file instead, or `--format json` (`-f json`) to write a JSON array of objects instead of CSV. The keys are the CSV column names. Counts and other measurements are JSON numbers; names, dates, and commit hashes are strings.
 
 ---
 
@@ -755,7 +757,7 @@ gomaat age -l logfile.log [--age-time-now YYYY-MM-DD]
 
 A month counts once it has fully elapsed, as in code-maat: a file changed on January 31 has age `0` on February 1. When the reference month is too short to have the same day, its last day completes the month, so the same file has age `1` on February 28 (February 29 in a leap year).
 
-Changes on or after `--age-time-now` are ignored, as in code-maat, so you see each file's age as it was at the start of that day. A file with no earlier change is left out. Without the flag, today's changes count and only later-dated ones are ignored.
+Changes on or after `--age-time-now` are ignored, as in code-maat, so you see each file's age as it was at the start of that day. A file with no earlier change is left out. Without the flag, changes dated today or tomorrow count, since a teammate's time zone can be a day ahead of yours, and later-dated ones are ignored.
 
 Sorted by `age-months` ascending (youngest first).
 
@@ -955,23 +957,23 @@ gomaat cloc [flags]
 
 | Column     | Description          |
 |------------|----------------------|
-| `Language` | Programming language |
-| `Files`    | Number of files      |
-| `Blank`    | Blank lines          |
-| `Comment`  | Comment lines        |
-| `Code`     | Lines of code        |
+| `language` | Programming language |
+| `files`    | Number of files      |
+| `blank`    | Blank lines          |
+| `comment`  | Comment lines        |
+| `code`     | Lines of code        |
 
-Sorted by `Code` descending, then `Language` ascending. A `TOTAL` row is always appended.
+Sorted by `code` descending, then `language` ascending. The last row is a `TOTAL`. `--rows` counts it as a row, so a limit can cut it off.
 
 ```
-Language,Files,Blank,Comment,Code
+language,files,blank,comment,code
 Go,42,410,180,3100
 YAML,5,12,0,88
 Makefile,1,8,4,22
 TOTAL,48,430,184,3210
 ```
 
-With `--by-file`, each row represents a single file sorted by path, with a `File` column replacing `Language` and a `Language` column added.
+With `--by-file`, each row represents a single file sorted by path, with the columns `entity` (the file's path), `language`, `blank`, `comment`, and `code`.
 
 **Examples:**
 
@@ -994,8 +996,9 @@ gomaat cloc --exclude vendor/ --exclude '*.pb.go'
 # Per-file breakdown saved to CSV
 gomaat cloc --by-file -o cloc.csv
 
-# Top 10 largest files by code (--by-file sorts by path, so sort on the Code column)
-gomaat cloc --by-file | tail -n +2 | sort -t, -k5 -nr | head -10
+# Top 10 largest files by code. --by-file sorts by path, and `sort -t,` would
+# misread file names that contain a comma, so sort the JSON with jq
+gomaat cloc --by-file -f json | jq -r 'sort_by(-.code)[:10][] | [.entity, .code] | @csv'
 
 # Per-language breakdown as JSON
 gomaat cloc --format json
@@ -1177,7 +1180,7 @@ gomaat communication -l logfile.log
 gomaat age -l logfile.log -r 20
 
 # 9. Find the largest files
-gomaat cloc --by-file | sort -t, -k5 -nr
+gomaat cloc --by-file -f json | jq -r 'sort_by(-.code)[] | [.entity, .code] | @csv'
 ```
 
 ---

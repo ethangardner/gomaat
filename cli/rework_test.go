@@ -202,6 +202,11 @@ func TestReworkCmd(t *testing.T) {
 			flags: map[string]string{"after": "2024-01-02"},
 			want:  header,
 		},
+		{
+			name:  "lines still in their window at before are not judged",
+			flags: map[string]string{"before": "2024-01-10"},
+			want:  header,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

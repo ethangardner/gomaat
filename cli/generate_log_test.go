@@ -98,7 +98,8 @@ func generateLogFiles(t *testing.T, dir string, flags map[string]string) []strin
 }
 
 // Each ref in refs is the only one that reaches its commit, so --all has to
-// cover branches, tags and remote-tracking branches separately. The stash holds
+// cover branches, tags and remote-tracking branches separately, and leave out
+// other refs, such as the pull requests a mirror clone fetches. The stash holds
 // both a staged change and an untracked file because git records them as
 // separate commits.
 func TestGenerateLogRefSelection(t *testing.T) {
@@ -110,6 +111,7 @@ func TestGenerateLogRefSelection(t *testing.T) {
 		"branch.go": "refs/heads/other",
 		"remote.go": "refs/remotes/origin/x",
 		"tag.go":    "refs/tags/v1",
+		"pull.go":   "refs/pull/9/head",
 	}
 	for file, ref := range refs {
 		gitRun(t, dir, nil, "checkout", "--detach", "main")
@@ -142,6 +144,40 @@ func TestGenerateLogRefSelection(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The file called HEAD makes the name ambiguous to git unless the log command
+// separates revisions from paths.
+func TestGenerateLogAllReadsDetachedHead(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+	commitFiles(t, dir, "HEAD")
+	gitRun(t, dir, nil, "checkout", "--detach")
+	commitFiles(t, dir, "detached.go")
+
+	got := generateLogFiles(t, dir, map[string]string{"all": "true"})
+	if want := []string{"HEAD", "detached.go"}; !slices.Equal(got, want) {
+		t.Errorf("files in log = %v, want %v", got, want)
+	}
+}
+
+// With log.showRoot off, git lists the first commit without its files.
+func TestGenerateLogIgnoresUserShowRootConfig(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+	gitRun(t, dir, nil, "config", "log.showRoot", "false")
+	commitFiles(t, dir, "first.go")
+
+	if got, want := generateLogFiles(t, dir, nil), []string{"first.go"}; !slices.Equal(got, want) {
+		t.Errorf("files in log = %v, want %v", got, want)
+	}
+}
+
+func TestGenerateLogRejectsRows(t *testing.T) {
+	resetFlags(t)
+	maxRows = 1
+	err := runCmd(t, newGenerateLogCmd(), map[string]string{"path": t.TempDir()})
+	assertErrContains(t, err, "--rows is not supported by generate-log")
 }
 
 // A bad date has to fail before --outfile is created, so a typo doesn't empty
@@ -566,6 +602,7 @@ func TestGenerateLogAppliesCommitFilters(t *testing.T) {
 	}{
 		{"unmatched author keeps every commit", "exclude-author", "nobody-matches-this", []string{"Alice.go", "Bob.go"}},
 		{"excluded author", "exclude-author", "Bob", []string{"Alice.go"}},
+		{"excluded path", "exclude", "Bob.go", []string{"Alice.go"}},
 		{"ignored rev", "ignore-revs-file", testhelpers.WriteTempFile(t, "ignore-revs", bobsRev), []string{"Alice.go"}},
 	}
 	for _, tt := range tests {

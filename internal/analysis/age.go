@@ -16,20 +16,23 @@ type AgeResult struct {
 }
 
 // Age calculates whole months elapsed since last modification for each entity,
-// as of opts.AgeTimeNow (default: the current time). Like code-maat, it ignores
+// as of opts.AgeTimeNow (zero: the current time). Like code-maat, it ignores
 // changes dated on or after that moment, so an entity with no earlier change is
 // left out. A change is dated midnight, so one made today counts by default but
-// one made on an explicit reference date doesn't. Changes with an unparseable
+// one made on an explicit reference date doesn't. By default one dated tomorrow
+// counts too, since a teammate's time zone can be a day ahead. Changes with an unparseable
 // date are skipped with a warning on stderr.
 func Age(commits []model.Commit, opts model.Options) []AgeResult {
 	now := opts.AgeTimeNow
+	cutoff := now
 	if now.IsZero() {
 		now = time.Now()
+		cutoff = now.AddDate(0, 0, 1)
 	}
 	// Compare calendar days, not instants: change dates carry no time zone, so
 	// east of UTC an instant comparison would drop today's changes until the
 	// UTC day catches up.
-	lastDay := now.Add(-time.Nanosecond).Format(time.DateOnly)
+	lastDay := cutoff.Add(-time.Nanosecond).Format(time.DateOnly)
 
 	lastDate := map[string]time.Time{}
 	for _, c := range commits {
