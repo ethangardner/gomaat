@@ -111,22 +111,6 @@ func runRework(path string, dateArgs, pathspecs, excludes []string, opts model.O
 	return results, err
 }
 
-// rejectLogOnlyFlags errors if a persistent flag that only applies to
-// numstat log analyses is set, rather than silently ignoring it. command is
-// the subcommand name to show in the error.
-func rejectLogOnlyFlags(command string) error {
-	for _, f := range []struct{ name, value string }{
-		{"--log", logFile},
-		{"--group", groupFile},
-		{"--team-map-file", teamMapFile},
-	} {
-		if f.value != "" {
-			return fmt.Errorf("%s is not supported by %s, which reads the repository directly (see --path)", f.name, command)
-		}
-	}
-	return nil
-}
-
 // parseWindow parses a positive duration given in days ("14d"), weeks ("2w"),
 // or any unit time.ParseDuration accepts ("36h").
 func parseWindow(s string) (time.Duration, error) {
