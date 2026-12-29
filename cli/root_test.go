@@ -581,6 +581,30 @@ func TestParseDateFlag(t *testing.T) {
 	}
 }
 
+func TestCommunicationCmdUniquePairs(t *testing.T) {
+	const header = "author,peer,shared,average,strength\n"
+	logPath := testhelpers.WriteTempFile(t, "communication.log",
+		"--a--2024-01-01--Bob\n1\t0\tfoo.go\n\n--b--2024-01-02--Alice\n1\t0\tfoo.go\n")
+	for _, tt := range []struct {
+		name  string
+		flags map[string]string
+		want  string
+	}{
+		{"default", nil, header + "Alice,Bob,1,1,100\nBob,Alice,1,1,100\n"},
+		{"unique pairs", map[string]string{"unique-pairs": "true"}, header + "Alice,Bob,1,1,100\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := runOnLog(t, findCmd(t, "communication"), logPath, tt.flags)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestBusFactorCmdRunE(t *testing.T) {
 	resetFlags(t)
 	logFile = validLogFixture(t)

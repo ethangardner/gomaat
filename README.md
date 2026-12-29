@@ -713,8 +713,12 @@ Sorted by `added` descending, then `author`. Authors whose commits in the window
 Map communication needs across the team. Author pairs who frequently modify the same entities need to coordinate — this analysis makes that implicit need explicit. Based on Conway's Law.
 
 ```
-gomaat communication -l logfile.log
+gomaat communication -l logfile.log [--unique-pairs]
 ```
+
+| Flag             | Default | Description                                                  |
+|------------------|---------|--------------------------------------------------------------|
+| `--unique-pairs` | `false` | List each pair of authors once instead of once per direction |
 
 **Strength formula:**
 ```
@@ -733,6 +737,8 @@ where `shared_entities` is the count of entities both authors have touched.
 | `strength` | Communication need as a percentage                |
 
 Sorted by `strength` descending, then `author` and `peer` ascending. Each pair appears twice (once per direction, with identical `shared`, `average` and `strength`), so filtering on `author` alone shows all of one person's peers. It also means `-r` counts rows, not pairs. A pair's two rows are only adjacent when no other pair ties on `strength`, so `-r 10` can return anywhere from 5 to 10 distinct pairs, some in only one direction.
+
+With `--unique-pairs`, each pair appears once, with the name that sorts first as `author`, so `-r 10` returns the 10 strongest pairs. To find all of one person's peers in that output, check both columns.
 
 ---
 

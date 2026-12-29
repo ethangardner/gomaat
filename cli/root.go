@@ -224,8 +224,20 @@ func init() {
 	rootCmd.AddCommand(simpleCmd("main-dev-by-revs", "Main developer per entity by revision count", analysis.MainDevByRevs, analysis.FormatMainDevByRevs))
 	rootCmd.AddCommand(simpleCmd("fragmentation", "Author fragmentation (fractal value) per entity", analysis.Fragmentation, analysis.FormatFragmentation))
 	rootCmd.AddCommand(simpleCmd("bus-factor", "Fewest authors who together own more than half of each entity", analysis.BusFactor, analysis.FormatBusFactor))
-	rootCmd.AddCommand(simpleCmd("communication", "Team communication needs based on shared code", analysis.Communication, analysis.FormatCommunication))
 	rootCmd.AddCommand(simpleCmd("statistics", "Descriptive statistics for core metrics (files/lines per commit, revisions/authors/soc per entity)", analysis.Statistics, analysis.FormatStatistics))
+
+	// Communication subcommand (needs --unique-pairs flag)
+	var uniquePairs bool
+	communicationCmd := &cobra.Command{
+		Use:   "communication",
+		Short: "Team communication needs based on shared code",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runAnalysis(analysis.Communication, analysis.FormatCommunication, model.Options{UniquePairs: uniquePairs})
+		},
+	}
+	communicationCmd.Flags().BoolVar(&uniquePairs, "unique-pairs", false, "list each pair of authors once instead of once per direction, so --rows counts pairs")
+	rootCmd.AddCommand(communicationCmd)
 
 	// Age subcommand (needs --age-time-now flag)
 	var ageTimeNow string

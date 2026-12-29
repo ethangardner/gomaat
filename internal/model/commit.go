@@ -21,6 +21,7 @@ type Options struct {
 	ReworkWindow     time.Duration
 	ReworkTimeNow    time.Time
 	VerboseResults   bool
+	UniquePairs      bool
 	FormerAuthors    map[string]struct{}
 	MinLines         int
 	Path             string

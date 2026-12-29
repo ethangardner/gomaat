@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/ethangardner/gomaat/v2/internal/model"
@@ -164,14 +165,24 @@ func TestCommunicationTiebreakerByPeer(t *testing.T) {
 		{Entity: "c.go", Author: "Alice"}, {Entity: "c.go", Author: "Carol"},
 		{Entity: "d.go", Author: "Alice"}, {Entity: "d.go", Author: "Dave"},
 	}
-	want := [][2]string{
-		{"Alice", "Bob"}, {"Alice", "Carol"}, {"Alice", "Dave"},
-		{"Bob", "Alice"}, {"Carol", "Alice"}, {"Dave", "Alice"},
-	}
+	onePerPair := [][2]string{{"Alice", "Bob"}, {"Alice", "Carol"}, {"Alice", "Dave"}}
+	bothDirections := append(slices.Clone(onePerPair),
+		[][2]string{{"Bob", "Alice"}, {"Carol", "Alice"}, {"Dave", "Alice"}}...)
 
-	testhelpers.AssertStableOrder(t, "by author then peer", want,
-		func() []CommunicationResult { return Communication(commits, model.Options{}) },
-		func(r CommunicationResult) [2]string { return [2]string{r.Author, r.Peer} })
+	for _, tt := range []struct {
+		name string
+		opts model.Options
+		want [][2]string
+	}{
+		{"both directions", model.Options{}, bothDirections},
+		{"unique pairs", model.Options{UniquePairs: true}, onePerPair},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			testhelpers.AssertStableOrder(t, "by author then peer", tt.want,
+				func() []CommunicationResult { return Communication(commits, tt.opts) },
+				func(r CommunicationResult) [2]string { return [2]string{r.Author, r.Peer} })
+		})
+	}
 }
 
 func TestComputeResultsEdgeCases(t *testing.T) {

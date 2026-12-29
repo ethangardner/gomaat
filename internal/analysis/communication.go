@@ -28,10 +28,16 @@ type CommunicationResult struct {
 //  5. Non-self pairs [A,B] give the count of entities both A and B touched ("shared").
 //  6. average = ceil((self_A + self_B) / 2)
 //  7. strength = int((shared / average) * 100)
-func Communication(commits []model.Commit, _ model.Options) []CommunicationResult {
+//
+// Both directions of a pair have the same numbers. With opts.UniquePairs, only
+// the one whose author sorts before the peer is returned.
+func Communication(commits []model.Commit, opts model.Options) []CommunicationResult {
 	entityAuthors := groupAuthorsByEntity(commits)
 	freqs := countPairFrequencies(entityAuthors)
 	results := computeResults(freqs)
+	if opts.UniquePairs {
+		results = slices.DeleteFunc(results, func(r CommunicationResult) bool { return r.Author > r.Peer })
+	}
 
 	slices.SortFunc(results, func(a, b CommunicationResult) int {
 		return cmp.Or(

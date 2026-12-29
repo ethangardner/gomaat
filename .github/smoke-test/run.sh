@@ -30,6 +30,7 @@ for fmt in csv json; do
     refactoring-main-dev fragmentation bus-factor communication identity; do
     run "$cmd.$fmt" "$cmd" -l "$log" -f "$fmt"
   done
+  run "communication-unique-pairs.$fmt" communication -l "$log" --unique-pairs -f "$fmt"
   run "coupling.$fmt" coupling -l "$log" "${thresholds[@]}" -f "$fmt"
   run "soc.$fmt" soc -l "$log" -f "$fmt"
   # A fixed reference date keeps age independent of when the job runs. It's

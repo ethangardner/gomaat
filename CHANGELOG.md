@@ -42,6 +42,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 
 ### Added
 
+- `--unique-pairs` flag on `communication` to list each pair of authors once instead of once per direction, so `-r 10` returns 10 different pairs. The default output is unchanged. ([#127](https://github.com/ethangardner/gomaat/issues/127))
 - `--all` flag on `generate-log` to include commits from every branch and tag. Stashes, git notes, and other refs, such as pull requests in a mirror clone, are left out even with the flag. ([#149](https://github.com/ethangardner/gomaat/issues/149))
 
 ### Security
