@@ -1,6 +1,6 @@
 # 13. SemVer from v1.0.0, and a curated, CI-enforced CHANGELOG
 
-- **Status:** Accepted
+- **Status:** Accepted; the deferred deprecation policy is decided in [0019](0019-breaking-changes-without-deprecation-window.md)
 - **Date:** 2026-09-03 (changelog); 2026-09-05 (v1.0.0); 2026-09-26 (CI enforcement)
 
 ## Context
