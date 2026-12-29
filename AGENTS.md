@@ -32,7 +32,7 @@ CI (`.github/workflows/verify.yml`) runs `go vet`, `gofmt -l .` (must be empty),
 
 ## Changelog
 
-`CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Add an entry under `[Unreleased]` in the same PR as any user-facing change — a new/changed/removed CLI flag, subcommand, or output column, or a user-visible bug fix. Skip it for internal-only refactors unless they change the public Go API (e.g. `internal/analysis` function signatures). On tagging a release, `[Unreleased]` is renamed to the version and date. CI (`changelog.yml`) fails a PR that changes non-test Go source under `cli/`, `cmd/` or `internal/` without touching `CHANGELOG.md`; add the `skip-changelog` label for internal-only changes.
+`CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Add an entry under `[Unreleased]` in the same PR as any user-facing change — a new/changed/removed CLI flag, subcommand, or output column, or a user-visible bug fix. Label each breaking change **Breaking**, say what to change in the release's "Upgrading from" section, and ship it only in a major release ([ADR 0019](docs/adr/0019-breaking-changes-without-deprecation-window.md)). Skip it for internal-only refactors unless they change the public Go API (e.g. `internal/analysis` function signatures). On tagging a release, `[Unreleased]` is renamed to the version and date. CI (`changelog.yml`) fails a PR that changes non-test Go source under `cli/`, `cmd/` or `internal/` without touching `CHANGELOG.md`; add the `skip-changelog` label for internal-only changes.
 
 ## Architecture
 

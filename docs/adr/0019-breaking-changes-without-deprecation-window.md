@@ -15,7 +15,7 @@ Options considered:
 
 ## Decision
 
-Breaking changes to flags or output columns ship only in major releases. The changelog labels each one **Breaking** and has an "Upgrading from" section saying what to change. Warning about a removal in an earlier minor release is encouraged when it's practical, but not required.
+Breaking changes to flags, arguments, defaults, output columns, or the type or meaning of output values ship only in major releases. The changelog labels each one **Breaking** and has an "Upgrading from" section saying what to change. Warning about a removal in an earlier minor release is encouraged when it's practical, but not required.
 
 ## Consequences
 

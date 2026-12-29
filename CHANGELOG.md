@@ -16,8 +16,10 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 - Install from the new module path: `go install github.com/ethangardner/gomaat/v2/cmd/gomaat@latest`.
 - Generate your logs again, with the branch you want to analyze checked out or with `--all`. Don't compare v2 results with v1 results: the commits read, `age`, and `cloc` counts have all changed.
 - Write `--after` and `--before` as `YYYY-MM-DD`. `--before` no longer includes the day itself.
-- Remove flags and arguments that used to be ignored: `--rows` on `generate-log`; `--log`, `--group`, and `--team-map-file` on `generate-log` and `cloc`; and the coupling thresholds on `soc`.
+- Remove flags and arguments that used to be ignored: `--rows` on `generate-log`; `--log`, `--group`, and `--team-map-file` on `generate-log` and `cloc`; the coupling thresholds on `soc`; and any argument to a command that takes none. Quote `--exclude` globs so the shell doesn't expand them into arguments.
 - Run `cloc` from the repository root, or point `--path` at it, to count the whole repository.
+- If you exclude files inside a nested repository that isn't a submodule, exclude its whole directory with a trailing slash (`cloc --exclude libs/sub/`). Globs no longer reach the files inside it, and `cloc` doesn't warn you.
+- Expect an error where v1 exited 0 with nothing to report: `cloc` when `--exclude` globs leave no files, and `generate-log` in a repository with no commits.
 - Update scripts that read `cloc` columns by name, or that expect strings in JSON output.
 - In a `-g` file, put narrow rules before broad ones, such as `src/api => API` before `src/ => All`.
 
