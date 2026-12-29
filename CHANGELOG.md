@@ -9,6 +9,8 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 
 ## [Unreleased]
 
+## [v2.0.0] - 2026-12-28
+
 ### Upgrading from v1
 
 - Install from the new module path: `go install github.com/ethangardner/gomaat/v2/cmd/gomaat@latest`.
@@ -176,7 +178,8 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 - `--exclude` glob filtering for `generate-log`.
 - CI: linting and a goreleaser-based release workflow.
 
-[Unreleased]: https://github.com/ethangardner/gomaat/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/ethangardner/gomaat/compare/v2.0.0...HEAD
+[v2.0.0]: https://github.com/ethangardner/gomaat/compare/v1.2.0...v2.0.0
 [v1.2.0]: https://github.com/ethangardner/gomaat/compare/v1.1.0...v1.2.0
 [v1.1.0]: https://github.com/ethangardner/gomaat/compare/v1.0.0...v1.1.0
 [v1.0.0]: https://github.com/ethangardner/gomaat/compare/v0.1.0-alpha.7...v1.0.0
