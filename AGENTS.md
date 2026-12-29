@@ -73,7 +73,7 @@ func FormatXXX(results T, opts model.Options) [][]string  // render to CSV rows
 `runAnalysis`, `simpleCmd`, and `newCouplingCmd` in `cli/root.go` are generic over `T`: they call `XXX` to get the typed result, then `FormatXXX` to get CSV rows. New analyses should follow this pattern and be registered in `cli/root.go`'s `init()`:
 - Most subcommands need no extra flags — register with `simpleCmd(use, short, analysis.Fn, analysis.FormatFn)`.
 - Coupling-style subcommands (those that skip commits over `--max-changeset-size`) use `newCouplingCmd`. Register any other threshold the analysis reads in its `addFlags` callback, as `coupling` does; don't register one it ignores.
-- `age`, `knowledge-loss` (`--former-authors`, loaded via `teammapper.LoadAuthorsFile`), `orphans` (`--min-lines`, `cli/orphans.go`) and `generate-log`/`cloc` are registered individually because they need bespoke flags.
+- `age`, `communication` (`--unique-pairs`), `knowledge-loss` (`--former-authors`, loaded via `teammapper.LoadAuthorsFile`), `orphans` (`--min-lines`, `cli/orphans.go`) and `generate-log`/`cloc` are registered individually because they need bespoke flags.
 - `whoknows` is registered individually too (`cli/whoknows.go`): it takes a path argument and `--after`, and filters commits to that path and window before ranking authors.
 - `rework` is registered individually too, and bypasses `runAnalysis`: it needs line-level diffs, so it streams `git log -p -U0` from the repo (`--path`) through `internal/gitdiff.Parse` into `analysis.Rework`, which takes an `iter.Seq2[gitdiff.Commit, error]` instead of `[]model.Commit`.
 
