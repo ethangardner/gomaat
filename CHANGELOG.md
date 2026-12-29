@@ -51,6 +51,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) 
 
 ### Fixed
 
+- `generate-log --exclude` with a directory (`vendor/`) no longer leaves out commits to files you're keeping. Before, git skipped a merged branch whose changes had been undone or were already on the other side of the merge, which made counts too low, with no warning.
 - `generate-log` includes the files of a repository's first commit when git's `log.showRoot` setting is off. Before, it left them out.
 - `-o /dev/stdout`, with stdout redirected to a file, keeps what other commands write to that file. `/dev/stderr` and `/dev/fd/N` work the same way.
 - `cloc` with a glob `--exclude` (`'*.pb.go'`) no longer drops a file you're keeping when an excluded file has the same contents, which made the counts too low. Inside an initialized submodule, directory patterns had the same problem. ([#162](https://github.com/ethangardner/gomaat/issues/162))

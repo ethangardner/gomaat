@@ -73,6 +73,32 @@ func TestRunGitLogExcludesMergeCommits(t *testing.T) {
 	}
 }
 
+// The feature branch undoes its own change, so the merge matches main. Given a
+// pathspec, which a directory exclude adds, git log skips such a branch unless
+// told not to.
+func TestGenerateLogExcludeKeepsMergedBranchCommits(t *testing.T) {
+	dir := t.TempDir()
+	initGitRepo(t, dir)
+	commitContent := func(name, content string) {
+		t.Helper()
+		writeRepoFile(t, dir, name, content)
+		commitAll(t, dir, "edit "+name, "")
+	}
+	commitContent("gen/x.go", "generated\n")
+	commitContent("a.go", "original\n")
+	gitRun(t, dir, nil, "checkout", "-b", "feature")
+	commitContent("a.go", "changed\n")
+	commitContent("a.go", "original\n")
+	gitRun(t, dir, nil, "checkout", "main")
+	commitContent("b.go", "other\n")
+	gitRun(t, dir, nil, "merge", "feature", "--no-ff", "-m", "merge feature")
+
+	got := generateLogFiles(t, dir, map[string]string{"exclude": "gen/"})
+	if want := []string{"a.go", "a.go", "a.go", "b.go"}; !slices.Equal(got, want) {
+		t.Errorf("files in log = %v, want %v", got, want)
+	}
+}
+
 // generateLogFiles runs generate-log against the repo at dir with extra flags
 // and returns the sorted path of every file change in the log it wrote.
 func generateLogFiles(t *testing.T, dir string, flags map[string]string) []string {

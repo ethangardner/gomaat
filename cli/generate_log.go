@@ -123,6 +123,9 @@ func runGitLog(path string, dateArgs []string, filters logFilters, dst io.Writer
 		"--pretty=format:--%H--%ad--%aN",
 		"--no-renames",
 		"--no-merges",
+		// Given pathspecs, which directory excludes add, git otherwise skips
+		// merged branches that left the remaining files unchanged.
+		"--full-history",
 	}
 	// Without AllRefs, git log reads HEAD. Git's own --all would also read
 	// stashes, notes and any other ref, such as a mirror clone's pull requests.
