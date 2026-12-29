@@ -166,8 +166,7 @@ func TestCommunicationTiebreakerByPeer(t *testing.T) {
 		{Entity: "d.go", Author: "Alice"}, {Entity: "d.go", Author: "Dave"},
 	}
 	onePerPair := [][2]string{{"Alice", "Bob"}, {"Alice", "Carol"}, {"Alice", "Dave"}}
-	bothDirections := append(slices.Clone(onePerPair),
-		[][2]string{{"Bob", "Alice"}, {"Carol", "Alice"}, {"Dave", "Alice"}}...)
+	bothDirections := slices.Concat(onePerPair, [][2]string{{"Bob", "Alice"}, {"Carol", "Alice"}, {"Dave", "Alice"}})
 
 	for _, tt := range []struct {
 		name string
