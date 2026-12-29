@@ -186,7 +186,7 @@ gomaat generate-log --ignore-revs-file .git-blame-ignore-revs --outfile logfile.
 
 The log is generated using:
 ```
-git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --no-merges [--max-age=TIMESTAMP] [--min-age=TIMESTAMP] [-- :(top) :(top,exclude,literal)DIR/ ...]
+git log --numstat --date=short --pretty=format:'--%H--%ad--%aN' --no-renames --no-merges --full-history [--max-age=TIMESTAMP] [--min-age=TIMESTAMP] [-- :(top) :(top,exclude,literal)DIR/ ...]
 ```
 
 > **Note:** the log contains only commits reachable from `HEAD`, so check out the branch you want to analyze (usually `main`). Two full clones at the same commit give the same history, whatever other branches they have; a shallow clone has only the commits it fetched. A repository with no commits is an error.
