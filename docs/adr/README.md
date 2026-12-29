@@ -16,9 +16,10 @@ Significant decisions about gomaat's design, scope, and process, including ideas
 | [0010](0010-rework-reads-repository-directly.md) | `rework` streams the repository's patch history instead of reading a log file | Accepted |
 | [0011](0011-rework-edit-similarity-heuristic.md) | Rework's edit-vs-rewrite test: token Dice at 0.6 with a punctuation fallback | Accepted |
 | [0012](0012-knowledge-loss-input-and-naming.md) | `knowledge-loss` takes a `--former-authors` list; team maps stay strict | Accepted |
-| [0013](0013-semver-and-changelog.md) | SemVer from v1.0.0, and a curated, CI-enforced CHANGELOG | Accepted |
+| [0013](0013-semver-and-changelog.md) | SemVer from v1.0.0, and a curated, CI-enforced CHANGELOG | Accepted, deprecation policy decided in [0019](0019-breaking-changes-without-deprecation-window.md) |
 | [0014](0014-small-stacked-prs.md) | Keep PRs under about 400 lines of runtime code, splitting with `gh stack` | Accepted |
 | [0015](0015-ci-signals-inform-rather-than-gate.md) | Noisy CI signals inform rather than gate | Accepted |
 | [0016](0016-ci-supply-chain-hardening.md) | Pin, delay, and least-privilege the CI supply chain | Accepted |
 | [0017](0017-mailmap-always-applied.md) | `.mailmap` is always applied; no `--use-mailmap` flag | Accepted |
 | [0018](0018-generate-log-reads-head.md) | `generate-log` reads `HEAD` by default; `--all` is opt-in | Accepted |
+| [0019](0019-breaking-changes-without-deprecation-window.md) | Breaking changes ship in major releases; a deprecation warning is optional | Accepted |
